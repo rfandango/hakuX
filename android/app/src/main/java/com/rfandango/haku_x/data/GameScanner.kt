@@ -72,6 +72,8 @@ object GameScanner {
     val games = ArrayList<Game>()
     while (stack.isNotEmpty()) {
       val (id, prefix) = stack.removeLast()
+      val subfolders = mutableListOf<Pair<String, String>>()
+      var extracted: Game? = null
       try {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, id)
         context.contentResolver.query(children, CHILD_COLUMNS, null, null, null)?.use { c ->
@@ -82,8 +84,14 @@ object GameScanner {
             if (mime == Document.MIME_TYPE_DIR) {
               // Converted dumps wait in their own folder, out of the library.
               if (!name.equals(XisoConverter.ORIGINALS_FOLDER, ignoreCase = true)) {
-                stack.add(childId to "$prefix$name/")
+                subfolders.add(childId to "$prefix$name/")
               }
+              continue
+            }
+            if (name.equals("default.xbe", ignoreCase = true)) {
+              val label = prefix.trimEnd('/').ifEmpty { Storage.folderLabel(context, folder) }
+              extracted = Game(label.substringAfterLast('/'), DocumentsContract.buildDocumentUriUsingTree(folder, id),
+                "$label/", if (c.isNull(3)) 0L else c.getLong(3), folder)
               continue
             }
             if (mime.isNullOrEmpty() || !isSupported(name)) {
@@ -98,6 +106,8 @@ object GameScanner {
             )
           }
         }
+        val game = extracted
+        if (game == null) stack.addAll(subfolders) else games.add(game)
       } catch (_: Exception) {
         // a folder that can't be listed now (its card out) is left out
       }
@@ -125,7 +135,8 @@ object GameScanner {
 
   /** A game's title from its file's name (toTitle); brackets kept when asked. */
   fun fileTitle(relativePath: String, brackets: Boolean = false): String =
-    toTitle(relativePath.substringAfterLast('/'), brackets)
+    if (relativePath.endsWith('/')) relativePath.trimEnd('/').substringAfterLast('/') + "/"
+    else toTitle(relativePath.substringAfterLast('/'), brackets)
 
   /**
    * A file's name as a title: the extension dropped, and anything in

@@ -1,4 +1,5 @@
 <resources>
+  <string name="game_folder_loading">Loading game folder…</string>
   <string name="app_name">hakuX</string>
   <string name="setup_title">Welcome to hakuX</string>
   <string name="setup_subtitle">Point hakuX at your games. No BIOS or hard disk image needed.</string>

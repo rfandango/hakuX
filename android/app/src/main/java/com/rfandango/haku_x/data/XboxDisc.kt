@@ -15,13 +15,14 @@ import java.util.Locale
  * 0 in an XISO, or after the video partition in a full dump (the offsets
  * the core's xdvdfs.c probes).
  */
-class XboxDisc private constructor(private val ch: FileChannel, private val partition: Long) {
+class XboxDisc private constructor(private val ch: FileChannel, private val partition: Long, private val looseXbe: Boolean = false) {
 
   /** Where the game partition starts: 0 in an XISO, past the video partition in a full dump. */
   val partitionOffset: Long get() = partition
 
   /** default.xbe's first byte in the image, or null. */
   private val xbeOffset: Long? by lazy {
+    if (looseXbe) return@lazy 0L
     // Volume descriptor at sector 32: magic, root directory sector and size.
     val vd = readAt(ch, partition + VOLUME + MAGIC.length, 8) ?: return@lazy null
     val rootSector = vd.int.toLong() and MASK
@@ -143,10 +144,13 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
 
     /** Opens the image at uri and runs use on it; null when it isn't an Xbox disc or can't be read. */
     fun <T> open(context: Context, uri: Uri, use: (XboxDisc) -> T): T? = try {
-      context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+      val folder = FolderDisc.isFolder(context, uri)
+      val source = if (folder) FolderDisc.bootFile(context, uri) else uri
+      context.contentResolver.openFileDescriptor(source, "r")?.use { pfd ->
         FileInputStream(pfd.fileDescriptor).use { fis ->
           val ch = fis.channel
-          partitionOf(ch)?.let { use(XboxDisc(ch, it)) }
+          if (folder) use(XboxDisc(ch, 0L, looseXbe = true))
+          else partitionOf(ch)?.let { use(XboxDisc(ch, it)) }
         }
       }
     } catch (_: Exception) {
@@ -179,20 +183,39 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
       val wanted = target.lowercase(Locale.ROOT)
       val capacity = dir.capacity()
 
-      fun search(offset: Int, depth: Int): Long? {
-        if (depth > 64 || offset < 0 || offset + 14 > capacity) return null
-        val left = dir.getShort(offset).toInt() and 0xFFFF
-        val right = dir.getShort(offset + 2).toInt() and 0xFFFF
-        val sector = dir.getInt(offset + 4).toLong() and MASK
-        val nameLen = dir.get(offset + 13).toInt() and 0xFF
-        if (offset + 14 + nameLen > capacity) return null
-        val name = ByteArray(nameLen) { dir.get(offset + 14 + it) }
-        if (String(name, Charsets.US_ASCII).lowercase(Locale.ROOT) == wanted) return sector
-        if (left != 0 && left != 0xFFFF) search(left * 4, depth + 1)?.let { return it }
-        if (right != 0 && right != 0xFFFF) search(right * 4, depth + 1)?.let { return it }
-        return null
+      val pending = java.util.ArrayDeque<Int>()
+      val seen = BooleanArray(capacity / 4 + 1)
+      pending.add(0)
+      fun entryLength(offset: Int): Int {
+        if (offset + 14 > capacity) return 0
+        if (dir.getShort(offset).toInt() == -1 && dir.getShort(offset + 2).toInt() == -1) return 0
+        val n = dir.get(offset + 13).toInt() and 0xff
+        return if (n > 0 && offset + 14 + n <= capacity) n else 0
       }
-      return search(0, 0)
+      fun matches(offset: Int, n: Int): Boolean = n == wanted.length &&
+        wanted.indices.all { (dir.get(offset + 14 + it).toInt() and 0xff).toChar().lowercaseChar() == wanted[it] }
+      while (pending.isNotEmpty()) {
+        val offset = pending.removeLast()
+        val n = entryLength(offset)
+        if (n == 0 || seen[offset / 4]) continue
+        seen[offset / 4] = true
+        if (matches(offset, n)) return dir.getInt(offset + 4).toLong() and MASK
+        for (at in listOf(offset + 2, offset)) {
+          val link = dir.getShort(at).toInt() and 0xffff
+          if (link != 0 && link != 0xffff) pending.add(link * 4)
+        }
+      }
+      var offset = 0
+      while (offset + 14 <= capacity) {
+        val n = entryLength(offset)
+        if (n == 0 || SECTOR - offset % SECTOR < 14) {
+          offset = ((offset / SECTOR + 1) * SECTOR).toInt()
+          continue
+        }
+        if (!seen[offset / 4] && matches(offset, n)) return dir.getInt(offset + 4).toLong() and MASK
+        offset += (14 + n + 3) and -4
+      }
+      return null
     }
   }
 }

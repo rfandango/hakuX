@@ -65,3 +65,8 @@ if(EXISTS ${REPO_ROOT}/tools/hle/scan/hle_vshgen.c)
   add_executable(hle_pshgen ${REPO_ROOT}/tools/hle/scan/hle_pshgen.c)
   target_link_libraries(hle_pshgen hle_pure)
 endif()
+
+if(UNIX)
+  add_executable(test_disc_directory test_disc_directory.c ${REPO_ROOT}/native/core/xdvdfs.c)
+  add_test(NAME test_disc_directory COMMAND test_disc_directory)
+endif()

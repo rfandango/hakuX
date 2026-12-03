@@ -34,6 +34,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.rfandango.haku_x.data.AppPrefs
 import com.rfandango.haku_x.data.CheatInfo
 import com.rfandango.haku_x.data.Controllers
+import com.rfandango.haku_x.data.FolderDisc
 import com.rfandango.haku_x.data.GameOverrides
 import com.rfandango.haku_x.data.Logs
 import com.rfandango.haku_x.data.ModCatalog
@@ -60,7 +61,6 @@ import org.libsdl.app.SDLActivity
  * through SDL3.
  */
 class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
-  private var discArg = ""
   private var onScreenController: OnScreenController? = null
   private var fpsView: TextView? = null
   private var hitchView: TextView? = null
@@ -222,7 +222,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
   override fun getLibraries(): Array<String> = arrayOf("SDL3", "hakuxcore")
 
   override fun getArguments(): Array<String> {
-    val args = mutableListOf(discArg, hddDir().absolutePath)
+    val args = mutableListOf(openDisc(), hddDir().absolutePath)
     /* the dashboard: C:\xboxdash.xbe with no disc (discArg "none") */
     if (dashboard) args += "dash"
     val state = intent.getStringExtra(EXTRA_LOADSTATE)
@@ -306,7 +306,10 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     if (AppTheme.isDark(this)) {
       setTheme(R.style.Theme_HakuX_Game_Dark)
     }
-    discArg = openDisc()
+    val source = intent.getStringExtra(EXTRA_DVD_URI)
+      ?: getSharedPreferences("x1box_prefs", Context.MODE_PRIVATE).getString("dvdUri", null)
+    dashboard = source == Dashboard.URI
+    discUri = source?.takeIf { !dashboard && it.isNotBlank() }?.let(Uri::parse)
     Logs.startGame(this, gameName(), when {
       intent.getBooleanExtra(EXTRA_RELAUNCH, false) -> "relaunched into another XBE"
       intent.hasExtra(EXTRA_LOADSTATE) -> "loading a savestate"
@@ -670,23 +673,34 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
       ?.replace(Regex("(\\.xiso)?\\.iso$", RegexOption.IGNORE_CASE), "") ?: "game"
 
   private fun openDisc(): String {
-    val uri = intent.getStringExtra(EXTRA_DVD_URI)
-      ?: getSharedPreferences("x1box_prefs", Context.MODE_PRIVATE).getString("dvdUri", null)
-    if (uri == Dashboard.URI) {
-      dashboard = true
-      return "none"
-    }
-    discUri = uri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
-    if (uri.isNullOrBlank()) {
-      Log.e(TAG, "no game to run")
-      return ""
-    }
+    if (dashboard) return "none"
+    val uri = discUri ?: return ""
     return try {
-      val pfd = contentResolver.openFileDescriptor(Uri.parse(uri), "r")
+      val pfd = if (FolderDisc.isFolder(this, uri)) openGameFolder(uri)
+                else contentResolver.openFileDescriptor(uri, "r")
       "fd:${pfd!!.detachFd()}"
     } catch (e: Exception) {
       Log.e(TAG, "can't open $uri: ${e.message}")
       ""
+    }
+  }
+
+  private fun openGameFolder(uri: Uri): android.os.ParcelFileDescriptor {
+    var indicator: View? = null
+    runOnUiThread {
+      if (!isFinishing && !isDestroyed) {
+        mLayout?.let { layout ->
+          indicator = layoutInflater.inflate(R.layout.game_folder_loading, layout, false)
+          layout.addView(indicator)
+        }
+      }
+    }
+    return try {
+      FolderDisc.open(this, uri)
+    } finally {
+      runOnUiThread {
+        indicator?.let { (it.parent as? ViewGroup)?.removeView(it) }
+      }
     }
   }
 
