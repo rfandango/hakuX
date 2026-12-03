@@ -14,6 +14,10 @@ extern "C" {
 #endif
 
 #define NC_XDVDFS_SECTOR 2048u
+#define NC_DISC_DIR_MAX (64u << 20)
+
+/* Visit directory entries in tree order, including unlinked entries at the end. */
+bool nc_disc_dir_each(const uint8_t *dir, uint32_t size, bool (*fn)(void *, const uint8_t *), void *ctx);
 
 /* Mods (native/core/mods.c): host files over the disc's and byte patches of
  * its files. An overlay file or folder's sector is NC_DISC_OVERLAY plus its

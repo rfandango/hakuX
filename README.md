@@ -21,7 +21,7 @@ get hakuX here for free.
 
 - An arm64 Android device with Vulkan. Custom Turnip drivers can be loaded
   for Adreno GPUs.
-- Your own game images (ISO or XISO), dumped from discs you own.
+- Your own ISO/XISO images or extracted game folders. For a folder, keep `default.xbe` and its data files together and select the game folder or its parent in the Android library. Files are read in place from seekable storage.
 
 No BIOS, MCPX ROM or hard disk image is needed. hakuX doesn't include any
 copyrighted Xbox software.

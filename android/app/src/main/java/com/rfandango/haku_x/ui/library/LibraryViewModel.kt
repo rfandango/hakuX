@@ -75,7 +75,7 @@ data class LibraryState(
   private fun onePerDisc(): List<Game> {
     val chosen = games
       .filter { (info[it.uri]?.titleId ?: 0L) != 0L }
-      .groupBy { info.getValue(it.uri).release }
+      .groupBy { info.getValue(it.uri).release to it.relativePath.endsWith('/') }
       .values
       .mapTo(HashSet()) { same ->
         val xisos = same.filter { !info.getValue(it.uri).isFullDump }
