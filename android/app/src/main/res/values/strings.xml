@@ -1,5 +1,8 @@
 <resources>
   <string name="app_name">hakuX</string>
+  <string name="save_provider_root">hakuX saves</string>
+  <string name="save_provider_summary">Xbox E:\\UDATA save folders</string>
+  <string name="save_provider_in_use">Close the running game before accessing hakuX saves</string>
   <string name="setup_title">Welcome to hakuX</string>
   <string name="setup_subtitle">Point hakuX at your games. No BIOS or hard disk image needed.</string>
   <string name="setup_not_set">Not set</string>
