@@ -65,6 +65,19 @@
       android:name=".data.UpdateInstallReceiver"
       android:exported="false" />
 
+    <!-- A save-only SAF root for external clients. Only E:\UDATA is exposed; native
+         console files, title data, caches and the rest of the HDD stay private. -->
+    <provider
+      android:name=".data.hdd.HddSaveDocumentsProvider"
+      android:authorities="${applicationId}.saves"
+      android:exported="true"
+      android:grantUriPermissions="true"
+      android:permission="android.permission.MANAGE_DOCUMENTS">
+      <intent-filter>
+        <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+      </intent-filter>
+    </provider>
+
     <!-- The core: libhakuxcore.so on SDL3, in its own process. -->
     <activity
       android:name=".NativeCoreActivity"

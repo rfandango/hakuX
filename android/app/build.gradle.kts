@@ -25,6 +25,8 @@ android {
   compileSdk = 36
   buildToolsVersion = "36.1.0"
   ndkVersion = "29.0.14206865"
+  useLibrary("android.test.runner")
+  useLibrary("android.test.base")
 
   defaultConfig {
     applicationId = "com.rfandango.haku_x"
@@ -33,6 +35,7 @@ android {
 
     versionCode = 9
     versionName = "1.3.0"
+    testInstrumentationRunner = "android.test.InstrumentationTestRunner"
 
     ndk {
       abiFilters += listOf("arm64-v8a")
@@ -106,6 +109,9 @@ android {
     compose = true
     buildConfig = true    // BuildConfig.DEBUG: what only debug builds show (the hitch line)
   }
+  testOptions {
+    unitTests.isIncludeAndroidResources = true
+  }
 
   // The repository's mods/ folder as assets/mods (syncModAssets below).
   sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/modAssets").get().asFile)
@@ -138,6 +144,8 @@ dependencies {
 
   // JVM unit tests (the hard disk image formats: data/hdd)
   testImplementation("junit:junit:4.13.2")
+  testImplementation("org.robolectric:robolectric:4.16")
+  testImplementation("androidx.test:core:1.6.1")
 }
 
 kotlin {
