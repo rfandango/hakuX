@@ -4,6 +4,24 @@ The app (this directory) builds no native code itself: it packs the native
 core's libraries from `app/src/main/jniLibs`. Build the core first, copy its
 libraries in, then build the APK.
 
+## External save access
+
+hakuX exposes a save-only Android `DocumentsProvider`. Clients can show the
+provider's `hakuX saves` root with an `ACTION_OPEN_DOCUMENT_TREE` intent and
+keep the returned URI grant. The release authority is
+`com.rfandango.haku_x.saves`; debug builds use
+`com.rfandango.haku_x.debug.saves`.
+
+Only Xbox E: `Partition1/UDATA` is available. Each child is an eight-digit
+Xbox title ID and contains that title's save folders and metadata. Console
+files, TDATA, caches, save states, and the other HDD partitions are not
+exposed.
+
+The provider supports listing, reading, creating, renaming, writing, and
+deleting documents below the granted root. It refuses access while hakuX's
+native game process is running, so a client must finish save restoration
+before launching a game and only export it after hakuX has closed.
+
 ## Toolchain
 
 - Android SDK 36, Build Tools 36.1.0
