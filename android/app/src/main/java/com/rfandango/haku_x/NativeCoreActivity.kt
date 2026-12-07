@@ -45,6 +45,7 @@ import com.rfandango.haku_x.data.RunSettings
 import com.rfandango.haku_x.data.SaveStateStore
 import com.rfandango.haku_x.data.XboxDisc
 import com.rfandango.haku_x.data.hdd.Dashboard
+import com.rfandango.haku_x.data.hdd.HddSaveAccess
 import com.rfandango.haku_x.input.PadRouter
 import com.rfandango.haku_x.overlay.OverlayEditorBar
 import com.rfandango.haku_x.ui.theme.AppTheme
@@ -302,6 +303,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    HddSaveAccess.coreStarted(this)
     /* the in-game menus (framework dialogs) light or dark, as the app's theme is */
     if (AppTheme.isDark(this)) {
       setTheme(R.style.Theme_HakuX_Game_Dark)
@@ -498,6 +500,7 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     loadingDialog?.dismiss()
     (getSystemService(Context.INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(this)
     multicastLock?.release()
+    HddSaveAccess.coreStopped(this)
     super.onDestroy()
   }
 
