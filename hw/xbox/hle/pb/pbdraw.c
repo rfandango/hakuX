@@ -912,8 +912,6 @@ static bool rt_cpu_sync(uint32_t id)
     return rt_cpu_upload(id, true);
 }
 
-#define WRITEBACK_MAX 16384u                /* bytes: a small target goes back to memory */
-
 /* A writeback of the old paths' (writeback, writeback_range) counts as a
  * write to its memory when it lands (the GPU writes guest RAM in place, no
  * host write reports it): a target the coherence keeps over the same memory
@@ -941,20 +939,14 @@ static void wb_note(uint32_t pa, uint32_t len, uint64_t v)
     hle_tl_land_note(v, wb_landed, k);
 }
 
-/* A small linear colour target the frame moves off goes back into guest
- * memory with the next submission (the NV2A renders into memory, and a
- * title may read a target's texels without a lock once its fence passes):
- * Forza averages its scene into an 80 x 30 L8 target and reads it on the
- * CPU for its exposure; reading what was there, it drew its races far too
- * bright. A CPU access to the memory waits for the copy (the barrier).
- *
- * A target the CPU wrote goes back too, whatever its size: a title that
- * uses a target's memory from the CPU may read it as well. Splinter Cell
- * Chaos Theory reads its loading picture's TGA pixels into a frame buffer
- * and, leaving the loading screen, copies its front buffer into the texture
- * it fades the menu in from; the memory still held the TGA's bytes, and four
- * small upside-down copies of the picture faded in across the top of the
- * screen. HAKUX_HLE_PB_CPUWB=0: small targets only (A/B). */
+/* A linear colour target the CPU wrote goes back into guest memory with the
+ * next submission when the frame moves off it: a title that uses a target's
+ * memory from the CPU may read it as well. Splinter Cell Chaos Theory reads
+ * its loading picture's TGA pixels into a frame buffer and, leaving the
+ * loading screen, copies its front buffer into the texture it fades the menu
+ * in from; the memory still held the TGA's bytes, and four small upside-down
+ * copies of the picture faded in across the top of the screen.
+ * HAKUX_HLE_PB_CPUWB=0 turns it off (A/B). */
 static void writeback(uint32_t id)
 {
     static int cpu_wb = -1;
@@ -966,7 +958,7 @@ static void writeback(uint32_t id)
     const HleFmtInfo *fi = d ? hle_fmt_info(d->xfmt) : NULL;
     const PbObj *o = d ? obj_of(id) : NULL;
     if (!fi || !d->pitch || (fi->flags & (HLE_FI_DEPTH | HLE_FI_DXT)) ||
-        ((uint64_t)d->pitch * d->h > WRITEBACK_MAX && !(cpu_wb && o && o->cpu_used))) {
+        !(cpu_wb && o && o->cpu_used)) {
         return;
     }
     const uint32_t len = d->pitch * d->h;
@@ -4090,8 +4082,8 @@ static bool coh_len(const PbObj *o, uint32_t *len)
     return *len != 0;
 }
 
-/* ... and one it keeps, guarded while its image is newer: a swizzled one, a
- * linear one but a frame buffer (the front buffer's path), a small one or
+/* ... and one it keeps, guarded while its image is newer: a swizzled one, or
+ * a linear one that is neither a frame buffer (the front buffer's path) nor
  * one the CPU used before it was kept (written back at each unbind, the CPU's
  * writes uploaded by rt_cpu_sync) */
 static bool coh_display(const PbObj *o)
@@ -4101,7 +4093,7 @@ static bool coh_display(const PbObj *o)
 
 static bool coh_managed(const PbObj *o, uint32_t *len)
 {
-    return coh_len(o, len) && !coh_display(o) && (!o->d.pitch || (*len > WRITEBACK_MAX && !o->cpu_used));
+    return coh_len(o, len) && !coh_display(o) && (!o->d.pitch || !o->cpu_used);
 }
 
 /* Any thread: [pa, pa + len) as it is now (CohSnap) */
@@ -4709,6 +4701,7 @@ static void coh_upload_swz(PbObj *o, uint32_t len)
  * CPU used) land before it. */
 static void coh_land_over(const PbObj *o, uint32_t len)
 {
+    coh_adopt();
     PbObj *best = NULL;
     for (unsigned i = 0; i < g_pd.nobjs; i++) {
         PbObj *x = &g_pd.objs[i];
