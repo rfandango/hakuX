@@ -549,6 +549,8 @@ void mcpx_apu_reset(MCPXAPUState *d)
            sizeof(d->gp.dsp->core.pram_opcache));
     memset(d->ep.dsp->core.pram_opcache, 0,
            sizeof(d->ep.dsp->core.pram_opcache));
+    d->gp.dsp->core.pram_gen++;
+    d->ep.dsp->core.pram_gen++;
     apu_st(&d->set_irq, false);
     d->snapshot_just_loaded = false;
     d->next_frame_time_us = 0;
@@ -565,6 +567,12 @@ void mcpx_apu_post_load(MCPXAPUState *d)
     mcpx_apu_vp_refresh_voice_cache(d, d->regs[NV_PAPU_VPVADDR]);
     mcpx_apu_vp_refresh_ssl_cache(d, d->regs[NV_PAPU_VPSSLADDR]);
     mcpx_apu_vp_restore_hrtf(d);
+    memset(d->gp.dsp->core.pram_opcache, 0,
+           sizeof(d->gp.dsp->core.pram_opcache));
+    memset(d->ep.dsp->core.pram_opcache, 0,
+           sizeof(d->ep.dsp->core.pram_opcache));
+    d->gp.dsp->core.pram_gen++;
+    d->ep.dsp->core.pram_gen++;
 
     /* Snapshot restore re-notify guard.
      *
