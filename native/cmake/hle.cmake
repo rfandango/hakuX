@@ -100,6 +100,7 @@ add_library(hakux_apu STATIC
   ${NC_APU}/dsp/dsp.c
   ${NC_APU}/dsp/dsp_cpu.c
   ${NC_APU}/dsp/dsp_dma.c
+  ${NC_APU}/dsp/dsp_rec_arm64.cpp
   ${NC_APU}/dsp/gp_ep.c
   ${NC_APU}/vp/resample.c
   ${NC_APU}/vp/vp.c

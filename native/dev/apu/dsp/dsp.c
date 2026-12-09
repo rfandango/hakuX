@@ -28,7 +28,11 @@
 #include "dsp_dma.h"
 #include "dsp_state.h"
 #include "dsp.h"
+#include "dsp_rec.h"
 #include "debug.h"
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 /* Defines */
 #define BITMASK(x)  ((1<<(x))-1)
@@ -70,6 +74,7 @@ void dsp_reset(DSPState* dsp)
 
 void dsp_destroy(DSPState* dsp)
 {
+    dsp_rec_destroy(dsp);
     free(dsp);
 }
 
@@ -136,12 +141,43 @@ static void write_peripheral(dsp_core_t* core, uint32_t address, uint32_t value)
 }
 
 
-void dsp_step(DSPState* dsp)
+
+
+/* Ported from crazyriddler/xbased v1.3.0 (GPLv3): run the GP's program
+ * through the ARM64 DSP recompiler unless HAKUX_DSP_REC=0 (or Android
+ * property debug.hakux.dsp_rec=0). */
+static int dsp_rec_mode = -1;
+
+static bool dsp_rec_on(void)
 {
-    dsp56k_execute_instruction(&dsp->core);
+    if (dsp_rec_mode < 0) {
+        const char *e = getenv("HAKUX_DSP_REC");
+        int on = !(e && e[0] == '0');
+#ifdef __ANDROID__
+        char prop[PROP_VALUE_MAX];
+        if (__system_property_get("debug.hakux.dsp_rec", prop) > 0 && prop[0] == '0') {
+            on = 0;
+        }
+#endif
+        dsp_rec_mode = on;
+    }
+    return dsp_rec_mode;
+}
+
+bool dsp_rec_ready(DSPState *dsp)
+{
+    return dsp->is_gp && dsp_rec_on() && dsp_rec_available(dsp);
 }
 
 void dsp_run(DSPState* dsp, int cycles)
+{
+    if (dsp->is_gp && dsp_rec_on() && dsp_rec_run(dsp, cycles)) {
+        return;
+    }
+    dsp_run_interp(dsp, cycles);
+}
+
+void dsp_run_interp(DSPState* dsp, int cycles)
 {
     dsp->save_cycles += cycles;
 
@@ -187,10 +223,28 @@ void dsp_bootstrap(DSPState* dsp)
         }
     }
     memset(dsp->core.pram_opcache, 0, sizeof(dsp->core.pram_opcache));
+    dsp->core.pram_gen++;
 }
 
 void dsp_start_frame(DSPState* dsp)
 {
+    if (dsp->is_gp && dsp->rec) {
+        static int stats = -1;
+        if (stats < 0) {
+            const char *e = getenv("HAKUX_APU_STATS");
+            int on = (e && e[0] == '1');
+#ifdef __ANDROID__
+            char prop[PROP_VALUE_MAX];
+            if (__system_property_get("debug.hakux.dsp_stats", prop) > 0 && prop[0] == '1') {
+                on = 1;
+            }
+#endif
+            stats = on;
+        }
+        if (stats) {
+            dsp_rec_frame_stats(dsp);
+        }
+    }
     dsp->interrupts |= INTERRUPT_START_FRAME;
 }
 
