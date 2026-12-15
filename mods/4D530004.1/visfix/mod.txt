@@ -1,0 +1,19 @@
+name: Lens flare crash fix
+description: Fixes the crash as The Pillar of Autumn starts. A lens flare whose visibility test couldn't get a result page reads as hidden instead of crashing.
+author: David Hamm
+
+# Halo 1.0 (4D530004, certificate version 1). D3D's EndVisibilityTest
+# (0x181C30) takes a results page per 256 test indices from
+# MmAllocateContiguousMemoryEx (0x1810AD), bounded to the low 16 MiB (the
+# NV2A's GET_REPORT offset is 24 bits). Halo lays out 0x61000-0x19A6000 at
+# fixed addresses (0x32E42: 0x345000 at 0x61000, 0x1600000 at 0x3A6000), so
+# with the kernel's pages under 0x61000 the page for indices 0x100-0x1FF
+# isn't there: EndVisibilityTest returns E_OUTOFMEMORY without a report, and
+# GetVisibilityTestResult (0x1810F0) reads the missing page: a fault at
+# 0x0000000C in the first level (the Pillar of Autumn's lens flares).
+# GetVisibilityTestResult rewritten in place (same size, the padding after
+# it used): a missing page answers S_OK with 0 pixels (occluded), as a test
+# that drew nothing; tests with a page behave as before.
+[default.xbe]
+
+0x001810F0: 8B 44 24 04 8B 15 90 23 19 00 8B C8 C1 E9 08 25 FF 00 00 00 56 8B B4 8A 8C 04 00 00 C1 E0 04 8B 4C 30 0C 03 C6 83 F9 FF 5E 75 08 B8 28 08 76 88 C2 0C 00 8B 48 08 8B 54 24 08 89 0A 8B 4C 24 0C 85 C9 74 0A 8B 10 89 11 8B 40 04 89 41 04 33 C0 C2 0C 00 90 90 90 90 90 90 90 90 90 90 90 90 90 -> 8B 44 24 04 8B 15 90 23 19 00 89 C1 C1 E9 08 25 FF 00 00 00 56 8B B4 8A 8C 04 00 00 85 F6 74 36 C1 E0 04 01 F0 8B 48 0C 5E 83 F9 FF 75 08 B8 28 08 76 88 C2 0C 00 8B 48 08 8B 54 24 08 89 0A 8B 4C 24 0C 85 C9 74 0A 8B 10 89 11 8B 40 04 89 41 04 31 C0 C2 0C 00 5E 8B 54 24 08 83 22 00 EB F1
