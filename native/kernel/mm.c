@@ -393,6 +393,16 @@ static uint64_t NtProtectVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *
  * { BaseAddress, AllocationBase, AllocationProtect, RegionSize, State, Protect, Type } */
 static uint64_t NtQueryVirtualMemory(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
+    /* Past the top of user space the Xbox kernel answers
+     * STATUS_INVALID_PARAMETER, as NT does past MM_HIGHEST_USER_ADDRESS
+     * (0x7FFEFFFF). Titles that total their memory walk the space region by
+     * region until the call fails (Advent Rising, at a level's load: from 0,
+     * adding each RegionSize): answered "free, one page" up there, the walk
+     * went on in 4 KiB steps, wrapped to 0 and never ended, two million
+     * calls a second. */
+    if (a[0] > 0x7FFEFFFFu) {
+        return NC_STATUS_INVALID_PARAMETER;
+    }
     const uint32_t va = a[0] & ~(NC_PAGE - 1);
     const uint32_t mbi = a[1];
     Region *r = region_at(va);
