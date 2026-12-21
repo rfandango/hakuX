@@ -100,6 +100,32 @@ class AppPrefs(context: Context) {
     get() = sp.getBoolean(NativeCoreActivity.PREF_FXAA, false)
     set(value) = sp.edit { putBoolean(NativeCoreActivity.PREF_FXAA, value) }
 
+  /**
+   * Frame generation (Lossless Scaling's, from the user's own Lossless.dll: FrameGen): off, or the
+   * frames shown per game frame, 2-4 (read at game start).
+   */
+  var frameGen: String
+    get() = sp.getString(KEY_FRAME_GEN, FrameGen.OFF) ?: FrameGen.OFF
+    set(value) = sp.edit { putString(KEY_FRAME_GEN, value) }
+
+  /** Frame generation's model: LSFG 3.1, or LSFG 4 when the DLL has it (read at game start). */
+  var frameGenModel: String
+    get() = sp.getString(KEY_FRAME_GEN_MODEL, FrameGen.MODEL_3) ?: FrameGen.MODEL_3
+    set(value) = sp.edit { putString(KEY_FRAME_GEN_MODEL, value) }
+
+  /**
+   * Frame generation's motion detail: auto, or 50/75/100 % of the picture's size: finer finds fast
+   * motion better, at more GPU time (read at game start).
+   */
+  var frameGenDetail: String
+    get() = sp.getString(KEY_FRAME_GEN_DETAIL, FrameGen.DETAIL_AUTO) ?: FrameGen.DETAIL_AUTO
+    set(value) = sp.edit { putString(KEY_FRAME_GEN_DETAIL, value) }
+
+  /** LSFG 4 in quality mode, rather than its lighter performance mode (read at game start). */
+  var frameGenQuality: Boolean
+    get() = sp.getBoolean(KEY_FRAME_GEN_QUALITY, false)
+    set(value) = sp.edit { putBoolean(KEY_FRAME_GEN_QUALITY, value) }
+
   /** How a picture smaller than the screen is scaled up: bilinear or sgsr (read at game start). */
   var upscaleFilter: String
     get() = sp.getString(NativeCoreActivity.PREF_UPSCALE, NativeCoreActivity.UPSCALE_BILINEAR)
@@ -271,6 +297,10 @@ class AppPrefs(context: Context) {
     private const val KEY_LANGUAGE = "console_language"
     const val LANG_AUTO = "auto"
     private const val KEY_CLOCK_OFFSET = "console_clock_offset"
+    private const val KEY_FRAME_GEN = "frame_gen"
+    private const val KEY_FRAME_GEN_MODEL = "frame_gen_model"
+    private const val KEY_FRAME_GEN_DETAIL = "frame_gen_detail"
+    private const val KEY_FRAME_GEN_QUALITY = "frame_gen_quality"
 
     /** The Xbox's languages, in XC_LANGUAGE order (1 English ... 9 Portuguese). */
     val XBOX_LANGUAGES = listOf("en", "ja", "de", "fr", "es", "it", "ko", "zh", "pt")

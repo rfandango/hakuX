@@ -36,6 +36,7 @@ import com.rfandango.haku_x.GpuDriverHelper
 import com.rfandango.haku_x.NativeCoreActivity
 import com.rfandango.haku_x.R
 import com.rfandango.haku_x.data.AppPrefs
+import com.rfandango.haku_x.data.FrameGen
 import com.rfandango.haku_x.data.Logs
 import com.rfandango.haku_x.data.PreviousVersion
 import com.rfandango.haku_x.data.Storage
@@ -91,6 +92,15 @@ fun SettingsScreen(
   var fxaa by remember { mutableStateOf(prefs.fxaa) }
   var upscale by remember { mutableStateOf(prefs.upscaleFilter) }
   var upscaleDialog by remember { mutableStateOf(false) }
+  var frameGen by remember { mutableStateOf(prefs.frameGen) }
+  var frameGenDialog by remember { mutableStateOf(false) }
+  var frameGenModel by remember { mutableStateOf(prefs.frameGenModel) }
+  var frameGenModelDialog by remember { mutableStateOf(false) }
+  var frameGenDetail by remember { mutableStateOf(prefs.frameGenDetail) }
+  var frameGenDetailDialog by remember { mutableStateOf(false) }
+  var frameGenQuality by remember { mutableStateOf(prefs.frameGenQuality) }
+  var dllImported by remember { mutableStateOf(FrameGen.imported(context)) }
+  var dllRemoving by remember { mutableStateOf(false) }
   var format by remember { mutableStateOf(prefs.screenFormat) }
   var p480 by remember { mutableStateOf(prefs.video480p) }
   var p720 by remember { mutableStateOf(prefs.video720p) }
@@ -135,6 +145,26 @@ fun SettingsScreen(
           scope,
           if (name != null) context.getString(R.string.settings_export_logs_done, name)
           else context.getString(R.string.settings_export_logs_failed),
+        )
+      }
+    }
+  }
+  /* The user's own Lossless.dll, copied into the app's storage (data/FrameGen.kt). */
+  val pickDll = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    if (uri != null) {
+      scope.launch {
+        val error = withContext(Dispatchers.IO) { FrameGen.import(context, uri) }
+        dllImported = FrameGen.imported(context)
+        snackbar.notify(
+          scope,
+          context.getString(
+            when (error) {
+              null -> R.string.frame_gen_dll_imported
+              FrameGen.ImportError.NOT_A_DLL -> R.string.frame_gen_dll_not_dll
+              FrameGen.ImportError.NO_SPACE -> R.string.frame_gen_dll_no_space
+              FrameGen.ImportError.UNREADABLE -> R.string.frame_gen_dll_unreadable
+            }
+          ),
         )
       }
     }
@@ -339,6 +369,56 @@ fun SettingsScreen(
         modifier = Modifier.clickable(enabled = customDrivers, onClick = onGpuDriver),
       )
 
+      Section(stringResource(R.string.settings_section_frame_gen))
+      Hint(stringResource(R.string.frame_gen_desc))
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.frame_gen_dll)) },
+        supportingContent = {
+          Text(stringResource(if (dllImported) R.string.frame_gen_dll_present else R.string.frame_gen_dll_missing))
+        },
+        trailingContent = if (dllImported) {
+          { DeleteButton(onClick = { dllRemoving = true }, description = stringResource(R.string.frame_gen_dll_remove)) }
+        } else {
+          null
+        },
+        modifier = Modifier.clickable { pickDll.launch(arrayOf("*/*")) },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.frame_gen)) },
+        supportingContent = {
+          Text(
+            frameGenLabel(frameGen) + ". " +
+              (if (frameGen != FrameGen.OFF && !dllImported) stringResource(R.string.frame_gen_needs_dll) + " " else "") +
+              stringResource(R.string.settings_applies_next_start)
+          )
+        },
+        modifier = Modifier.clickable { frameGenDialog = true },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.frame_gen_model)) },
+        supportingContent = {
+          Text(stringResource(frameGenModelLabel(frameGenModel)) + ". " + stringResource(R.string.settings_applies_next_start))
+        },
+        modifier = Modifier.clickable { frameGenModelDialog = true },
+      )
+      ListItem(
+        headlineContent = { Text(stringResource(R.string.frame_gen_detail)) },
+        supportingContent = {
+          Text(
+            frameGenDetailLabel(frameGenDetail) + ". " + stringResource(R.string.frame_gen_detail_desc) + " " +
+              stringResource(R.string.settings_applies_next_start)
+          )
+        },
+        modifier = Modifier.clickable { frameGenDetailDialog = true },
+      )
+      SwitchItem(
+        title = stringResource(R.string.frame_gen_quality),
+        summary = stringResource(R.string.frame_gen_quality_desc) + " " +
+          stringResource(R.string.settings_applies_next_start),
+        checked = frameGenQuality,
+        onChange = { frameGenQuality = it; prefs.frameGenQuality = it },
+      )
+
       Section(stringResource(R.string.settings_section_updates))
       ListItem(
         headlineContent = { Text(stringResource(R.string.settings_update_check)) },
@@ -442,6 +522,46 @@ fun SettingsScreen(
       current = upscale,
       onPick = { upscale = it; prefs.upscaleFilter = it; upscaleDialog = false },
       onDismiss = { upscaleDialog = false },
+    )
+  }
+  if (frameGenDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.frame_gen),
+      options = FrameGen.MULTIPLIERS.map { it to frameGenLabel(it) },
+      current = frameGen,
+      onPick = { frameGen = it; prefs.frameGen = it; frameGenDialog = false },
+      onDismiss = { frameGenDialog = false },
+    )
+  }
+  if (frameGenModelDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.frame_gen_model),
+      options = FrameGen.MODELS.map { it to stringResource(frameGenModelLabel(it)) },
+      current = frameGenModel,
+      onPick = { frameGenModel = it; prefs.frameGenModel = it; frameGenModelDialog = false },
+      onDismiss = { frameGenModelDialog = false },
+    )
+  }
+  if (frameGenDetailDialog) {
+    ChoiceDialog(
+      title = stringResource(R.string.frame_gen_detail),
+      options = FrameGen.DETAILS.map { it to frameGenDetailLabel(it) },
+      current = frameGenDetail,
+      onPick = { frameGenDetail = it; prefs.frameGenDetail = it; frameGenDetailDialog = false },
+      onDismiss = { frameGenDetailDialog = false },
+    )
+  }
+  if (dllRemoving) {
+    ConfirmDialog(
+      title = stringResource(R.string.frame_gen_dll_remove),
+      text = stringResource(R.string.frame_gen_dll_remove_text),
+      confirm = stringResource(R.string.frame_gen_dll_remove_confirm),
+      onConfirm = {
+        FrameGen.remove(context)
+        dllImported = FrameGen.imported(context)
+        dllRemoving = false
+      },
+      onDismiss = { dllRemoving = false },
     )
   }
   if (scaleDialog) {
@@ -566,6 +686,25 @@ internal fun cableLabel(value: String) = when (value) {
   AppPrefs.AV_STANDARD -> R.string.settings_av_standard
   AppPrefs.AV_SVIDEO -> R.string.settings_av_svideo
   else -> R.string.settings_av_hdtv
+}
+
+/** Frame generation's multiplier as the settings show it: off, or x2-x4 with what it means. */
+@Composable
+internal fun frameGenLabel(value: String): String {
+  val n = value.toIntOrNull() ?: return stringResource(R.string.frame_gen_off)
+  return stringResource(R.string.frame_gen_x, n, n - 1)
+}
+
+/** The motion detail as the settings show it: automatic, or a share of the picture. */
+@Composable
+internal fun frameGenDetailLabel(value: String): String {
+  val n = value.toIntOrNull() ?: return stringResource(R.string.frame_gen_detail_auto)
+  return stringResource(R.string.frame_gen_detail_value, n)
+}
+
+internal fun frameGenModelLabel(value: String) = when (value) {
+  FrameGen.MODEL_4 -> R.string.frame_gen_model_4
+  else -> R.string.frame_gen_model_3
 }
 
 internal fun upscaleLabel(value: String) = when (value) {
