@@ -89,6 +89,34 @@ target_compile_options(hakux_hle PRIVATE -Wno-unused-parameter -Wno-unused-funct
 target_link_libraries(hakux_hle PUBLIC nc_glib nc_volk nc_spirv_reflect glslang SPIRV
                       glslang-default-resource-limits android log)
 
+# Frame generation (vk/framegen.h): Lossless Scaling's passes, from the user's own Lossless.dll.
+# The passes are Eden's port of lsfg-vk by way of ARMSX2 (GPL-3.0-or-later, C++20); DXVK's DXBC
+# translator (external/dxbc, zlib) turns the DLL's D3D11 shaders into SPIR-V.
+add_subdirectory("${NC_REPO}/external/dxbc" dxbc-build EXCLUDE_FROM_ALL)
+set(NC_FG "${NC_HLE}/vk/framegen")
+target_sources(hakux_hle PRIVATE
+  ${NC_FG}/fg.cpp
+  ${NC_FG}/FrameGen.cpp
+  ${NC_FG}/FrameGenPacer.cpp
+  ${NC_FG}/LosslessDll.cpp
+  ${NC_FG}/Lsfg4Chain.cpp
+  ${NC_FG}/LsfgAlpha.cpp
+  ${NC_FG}/LsfgBeta.cpp
+  ${NC_FG}/LsfgChain.cpp
+  ${NC_FG}/LsfgCommon.cpp
+  ${NC_FG}/LsfgDelta.cpp
+  ${NC_FG}/LsfgGamma.cpp
+  ${NC_FG}/LsfgGenerate.cpp
+  ${NC_FG}/LsfgMipmaps.cpp
+  ${NC_FG}/LsfgShaders.cpp
+  ${NC_FG}/LsfgTranslate.cpp
+  ${NC_FG}/LsfgUtil.cpp
+  ${NC_FG}/LsfgVkCompat.cpp
+)
+# the ported sources include each other by bare name, as they did upstream
+target_include_directories(hakux_hle PRIVATE "${NC_FG}")
+target_link_libraries(hakux_hle PRIVATE hakux_dxbc)
+
 # The MCPX APU: xemu's device (hw/xbox/mcpx/apu) ported onto the core's own
 # services (native/dev/apu/apu_base.h).
 set(NC_APU "${CMAKE_CURRENT_SOURCE_DIR}/dev/apu")
