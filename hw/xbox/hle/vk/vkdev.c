@@ -10,6 +10,7 @@
 #include "hw/xbox/hle/vk/back.h"
 #include "hw/xbox/hle/vk/batch.h"
 #include "hw/xbox/hle/vk/compat.h"
+#include "hw/xbox/hle/vk/framegen.h"
 #include "hw/xbox/hle/vk/quirks.h"
 
 #ifdef __ANDROID__
@@ -300,6 +301,8 @@ int hle_vk_init(void)
                  has_ext(ext, ne, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
     bool e_lr = has_ext(ext, ne, VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME);
     bool e_pd = has_ext(ext, ne, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+    /* frame generation's (vk/framegen.h): asked of the device only when it is on */
+    bool e_r2 = has_ext(ext, ne, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
     /* Below 1.3 (vk/compat.c): what 1.2 and 1.3 made core, from extensions;
      * a 1.2 device has 1.2's in its core (the structs are core 1.2's then) */
     const uint32_t api = force11 ? VK_API_VERSION_1_1 : v->props.apiVersion;
@@ -357,6 +360,8 @@ int hle_vk_init(void)
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT };
     VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR q_lr = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR };
+    VkPhysicalDeviceRobustness2FeaturesEXT q_r2 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT };
     VkPhysicalDeviceVulkan13Features q13 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
     VkPhysicalDeviceVulkan12Features q12 = {
@@ -401,6 +406,10 @@ int hle_vk_init(void)
     if (e_eds3) chain(&tail, &q_eds3);
     if (e_gpl) chain(&tail, &q_gpl);
     if (e_lr) chain(&tail, &q_lr);
+    /* Frame generation (vk/framegen.h) on a 1.3 device only: its passes need the
+     * Vulkan memory model (core 1.2: q12) and VK_EXT_robustness2's nullDescriptor. */
+    const bool fg = v13 && hle_fg_requested();
+    if (fg && e_r2) chain(&tail, &q_r2);
     vkGetPhysicalDeviceFeatures2(v->phys, &q);
     /* the limits the bindless set and the samplers need (Vulkan 1.2's: a 1.1
      * device fails the floor without them) */
@@ -549,6 +558,14 @@ int hle_vk_init(void)
     const bool u_dce = e_dce && q_dce.depthClipEnable;
     const bool u_iu8 = (e_iu8x || e_iu8k) && q_iu8.indexTypeUint8;
     const bool u_4444 = c->x4444 && e_4444 && q_4444.formatA4R4G4B4;
+    /* frame generation's: nullDescriptor ONLY of robustness2 (its robust accesses
+     * cost and nothing needs them), the memory model, and the storage image
+     * formats its translated shaders declare (StorageImageExtendedFormats,
+     * StorageImage{Read,Write}WithoutFormat) where the driver has them */
+    const bool u_fg_mm = fg && q12.vulkanMemoryModel;
+    const bool u_fg_mmds = u_fg_mm && q12.vulkanMemoryModelDeviceScope;
+    const bool u_fg_nd = fg && e_r2 && q_r2.nullDescriptor;
+    VkPhysicalDeviceRobustness2FeaturesEXT f_r2 = { .sType = q_r2.sType, .nullDescriptor = VK_TRUE };
     VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT f_vids = q_vids;
     VkPhysicalDeviceExtendedDynamicState2FeaturesEXT f_eds2 = {
         .sType = q_eds2.sType, .extendedDynamicState2 = VK_TRUE,
@@ -586,7 +603,8 @@ int hle_vk_init(void)
         .runtimeDescriptorArray = VK_TRUE, .descriptorBindingPartiallyBound = VK_TRUE,
         .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
         .shaderSampledImageArrayNonUniformIndexing = VK_TRUE,
-        .hostQueryReset = c->host_query_reset };
+        .hostQueryReset = c->host_query_reset, .vulkanMemoryModel = u_fg_mm,
+        .vulkanMemoryModelDeviceScope = u_fg_mmds };
     VkPhysicalDeviceFeatures2 f = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = v13 ? &f12 : NULL };
     /* below 1.3: the parts' own structs (no demote: SPIR-V 1.3 discards) */
@@ -618,6 +636,11 @@ int hle_vk_init(void)
     f.features.textureCompressionBC = q.features.textureCompressionBC;
     f.features.samplerAnisotropy = c->aniso;
     f.features.occlusionQueryPrecise = c->occl_precise;
+    if (fg) {
+        f.features.shaderStorageImageExtendedFormats = q.features.shaderStorageImageExtendedFormats;
+        f.features.shaderStorageImageReadWithoutFormat = q.features.shaderStorageImageReadWithoutFormat;
+        f.features.shaderStorageImageWriteWithoutFormat = q.features.shaderStorageImageWriteWithoutFormat;
+    }
     f_vids.pNext = NULL;
     f_vids.vertexInputDynamicState = VK_TRUE;
     tail = v13 ? (VkBaseOutStructure *)&f13 : (VkBaseOutStructure *)&f;
@@ -641,6 +664,7 @@ int hle_vk_init(void)
     if (c->eds3) chain(&tail, &f_eds3);
     if (c->gpl) chain(&tail, &f_gpl);
     if (c->fbfetch) chain(&tail, &f_lr);
+    if (u_fg_nd) chain(&tail, &f_r2);
 
     const char *exts[32];
     uint32_t nx = 0;
@@ -687,6 +711,9 @@ int hle_vk_init(void)
     if (c->swapchain) {
         exts[nx++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
     }
+    if (u_fg_nd) {
+        exts[nx++] = VK_EXT_ROBUSTNESS_2_EXTENSION_NAME;
+    }
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qci = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
@@ -723,6 +750,13 @@ int hle_vk_init(void)
             "bindless=%d depth_clamp=%d (0: the substitute runs)", c->bc, c->vids, c->push,
             c->push_desc, c->cbc, c->cbc_any, c->x4444, c->d24s8, c->bda, c->ahb, c->vk13,
             c->dyn_render, c->sync2, c->eds1, c->eds2, c->bindless, c->depth_clamp);
+    hle_fg_device_features(u_fg_mm, u_fg_nd);
+    if (fg) {
+        hle_log("hakuX-hle-back", "vk: frame generation: vulkanMemoryModel=%d nullDescriptor=%d "
+                "storage image formats: extended=%d read=%d write=%d", u_fg_mm, u_fg_nd,
+                q.features.shaderStorageImageExtendedFormats, q.features.shaderStorageImageReadWithoutFormat,
+                q.features.shaderStorageImageWriteWithoutFormat);
+    }
     hle_quirks_init(v->phys);           /* what this driver needs worked around */
     return 0;
 }

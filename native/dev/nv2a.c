@@ -635,6 +635,11 @@ uint64_t nc_dev_nv2a_next_vsync(uint64_t after)
     return after < vs ? vs : vs + ((after - vs) / pd + 1) * pd;
 }
 
+uint64_t nc_dev_nv2a_display_period(void)
+{
+    return __atomic_load_n(&g_disp_period_ns, __ATOMIC_RELAXED);
+}
+
 /* x into (-pd/2, pd/2]. */
 static int64_t wrap_half(int64_t x, int64_t pd)
 {

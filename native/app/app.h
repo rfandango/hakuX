@@ -33,6 +33,8 @@ void nc_present_set_upscale(int mode);
 /* Frames the title presented per second over the last half second, their
  * average interval, and the last one's (ms). */
 void nc_present_stats(float *fps, float *avg_ms, float *last_ms);
+/* Frames frame generation added per second over the same half second (0: off). */
+float nc_present_generated_fps(void);
 /* A title frame has been on screen (any thread). */
 bool nc_present_shown(void);
 

@@ -33,6 +33,7 @@ import android.window.OnBackInvokedDispatcher
 import androidx.documentfile.provider.DocumentFile
 import com.rfandango.haku_x.data.AppPrefs
 import com.rfandango.haku_x.data.CheatInfo
+import com.rfandango.haku_x.data.FrameGen
 import com.rfandango.haku_x.data.Controllers
 import com.rfandango.haku_x.data.GameOverrides
 import com.rfandango.haku_x.data.Logs
@@ -84,10 +85,20 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
       linesWantedSince = 0L
       val s = nativeGetFrameStats()
       if (fpsOn && s != null && s.size >= 3) {
-        var text = "FPS: %.0f  |  %.1fms avg  /  %.1fms last".format(s[0], s[1], s[2])
+        /* with frame generation: the game's frames, then all those shown
+         * (the game's and the generated ones) */
+        val generated = if (s.size >= 5) s[4] else 0f
+        var text = if (generated > 0.5f) {
+          "FPS: %.0f → %.0f".format(s[0], s[0] + generated)
+        } else {
+          "FPS: %.0f".format(s[0])
+        }
+        text += "  |  %.1fms avg  /  %.1fms last".format(s[1], s[2])
         if (s[1] > 0f && s[2] > 2f * s[1]) {
           text += " *" /* the last frame took over twice the average */
         }
+        /* frame generation's state: "x2", or why it isn't running */
+        nativeGetFrameGenStatus().takeIf { it != "off" }?.let { text += "  |  FG $it" }
         fpsView?.text = text
       }
       hitchView?.takeIf { hitchesOn }?.let { v ->
@@ -102,6 +113,8 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
       fpsHandler.postDelayed(this, FPS_INTERVAL_MS)
     }
   }
+
+  private var frameGenFailShown = false
 
   /* A game that can't run here: the GPU driver lacks what the HLE GPU needs,
    * or the HLE GPU does not support the game. Say which and go back, instead
@@ -158,6 +171,20 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
         return
       }
       nativeTakeTwinConsole()?.let(::showTwinConsole)
+      /* frame generation asked for and turned itself off: said once, FPS
+       * overlay or not, so the setting isn't on for nothing unnoticed */
+      if (!frameGenFailShown) {
+        val fg = nativeGetFrameGenStatus()
+        if (fg.startsWith("unavailable")) {
+          frameGenFailShown = true
+          Log.w(TAG, "frame generation: $fg")
+          Toast.makeText(
+            this@NativeCoreActivity,
+            getString(R.string.frame_gen_failed, fg.removePrefix("unavailable: ")),
+            Toast.LENGTH_LONG,
+          ).show()
+        }
+      }
       fpsHandler.postDelayed(this, FPS_INTERVAL_MS)
     }
   }
@@ -248,6 +275,17 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
      * the screen is scaled up (a larger one is averaged down). */
     args += "fxaa=${if (settings.fxaa) 1 else 0}"
     args += "upscale=${settings.upscaleFilter}"
+    /* Frame generation: the frames shown per game frame, interpolated by
+     * Lossless Scaling's passes out of the user's own Lossless.dll (FrameGen). */
+    val dll = FrameGen.dllFile(this)
+    if (settings.frameGen != FrameGen.OFF && dll.isFile) {
+      args += "framegen=${settings.frameGen}"
+      args += "framegen_dll=${dll.absolutePath}"
+      args += "framegen_model=${settings.frameGenModel}"
+      /* the motion detail (0: automatic), and LSFG 4's quality mode */
+      args += "framegen_flow=${settings.frameGenDetail.toIntOrNull() ?: 0}"
+      args += "framegen_perf=${if (settings.frameGenQuality) 0 else 1}"
+    }
     /* The console's video settings (widescreen, 480p/720p/1080i, the cable)
      * and its language. */
     args += "video=%x".format(settings.videoFlags())
@@ -1154,9 +1192,16 @@ class NativeCoreActivity : SDLActivity(), InputManager.InputDeviceListener {
     const val UPSCALE_BILINEAR = "bilinear"
     const val UPSCALE_SGSR = "sgsr"
 
-    /** fps, average frame time (ms), last frame time (ms), 1 if push-buffer decoding renders. */
+    /**
+     * fps, average frame time (ms), last frame time (ms), 1 if push-buffer decoding renders, frames
+     * frame generation added per second.
+     */
     @JvmStatic
     external fun nativeGetFrameStats(): FloatArray?
+
+    /** Frame generation: "off", "starting", "x2".."x4", or "unavailable: <why>". */
+    @JvmStatic
+    external fun nativeGetFrameGenStatus(): String
 
     /** Why the game can't run on this device (the GPU driver, or the game), or null. */
     @JvmStatic

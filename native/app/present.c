@@ -5,7 +5,9 @@
  * the HLE GPU's presenter (hw/xbox/hle/vk/swapchain.h), which draws the
  * front frame into it through a Vulkan swapchain: here, the frame's place in
  * the window (letterboxed to the chosen shape) and the anti-aliasing chosen
- * (nc_present_set_fxaa, nc_present_set_upscale).
+ * (nc_present_set_fxaa, nc_present_set_upscale). With frame generation on
+ * (hw/xbox/hle/vk/framegen.h), the frames it makes between the game's are
+ * presented one a refresh, paced by the panel's vsync.
  */
 #include "native/app/app.h"
 #include "native/dev/dev.h"
@@ -26,6 +28,9 @@ static bool g_shown;
 /* Frame rate from the HLE GPU's presented frames. */
 static uint64_t g_win_presented, g_win_start_ns, g_last_present_ns, g_seen_presented;
 static float g_fps, g_avg_ms, g_last_ms;
+/* frame generation's frames presented, and their rate over the same window */
+static uint64_t g_win_generated;
+static float g_gen_fps;
 
 /* debug.hakux.present, for comparisons on the device (read every 64
  * refreshes): "fxaa" / "nofxaa", "sgsr" / "bilinear" (the upscaling),
@@ -77,6 +82,7 @@ static void count_frames(void)
     if (!g_win_start_ns) {
         g_win_start_ns = now;
         g_win_presented = g_seen_presented = presented;
+        g_win_generated = hle_present_fg_count();
         return;
     }
     if (presented > g_seen_presented) {
@@ -91,9 +97,17 @@ static void count_frames(void)
         const float ms = (float)(now - g_win_start_ns) / 1e6f;
         g_fps = (float)n * 1000.0f / ms;
         g_avg_ms = n ? ms / (float)n : 0.0f;
+        const uint64_t generated = hle_present_fg_count();
+        g_gen_fps = (float)(generated - g_win_generated) * 1000.0f / ms;
+        g_win_generated = generated;
         g_win_start_ns = now;
         g_win_presented = presented;
     }
+}
+
+float nc_present_generated_fps(void)
+{
+    return g_gen_fps;
 }
 
 void nc_present_stats(float *fps, float *avg_ms, float *last_ms)
@@ -179,6 +193,7 @@ bool nc_present_frame(struct ANativeWindow *win)
         return true;
     }
     uint32_t ww = 0, wh = 0, fw = 0, fh = 0;
+    hle_present_set_refresh(nc_dev_nv2a_display_period());
     if (!hle_present_begin(win, &ww, &wh)) {
         return false;
     }
@@ -189,5 +204,10 @@ bool nc_present_frame(struct ANativeWindow *win)
         __atomic_store_n(&g_shown, true, __ATOMIC_RELAXED);
     }
     hle_present_end(sx, sy, fxaa, upscale, g_dbg.average, key);
+    if (hle_present_fg_pending()) {
+        /* One present a refresh: with an image free, the next would go at once
+         * and queue behind this one, and the game's next frame show later. */
+        wait_next_vsync();
+    }
     return true;
 }

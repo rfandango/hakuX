@@ -37,6 +37,14 @@ above:
   General Public License, version 3 or later; its SGSR is Qualcomm's
   Snapdragon Game Super Resolution 1, BSD 3-Clause
   (licenses/snapdragon-gsr.license.txt).
+- Frame generation (hw/xbox/hle/vk/framegen): Eden's port of lsfg-vk's
+  Lossless Scaling frame generation passes (Eden Emulator Project, lsfg-vk),
+  by way of ARMSX2, GNU General Public License, version 3 or later. Its
+  shaders are not part of hakuX: they are read at run time out of the user's
+  own copy of Lossless Scaling's Lossless.dll. external/dxbc is DXVK's DXBC
+  to SPIR-V translator (Philip Rebohle and DXVK's authors), as packaged by
+  PancakeTAS/dxbc and altered by ARMSX2, zlib/libpng license
+  (licenses/dxbc.license.txt).
 - The libraries the app bundles (FEX, SDL3, adrenotools, glslang, volk,
   Vulkan Memory Allocator, SPIRV-Reflect, nv2a_vsh_cpu, and FEX's own
   dependencies): their licenses are in licenses/.

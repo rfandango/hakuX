@@ -10,7 +10,11 @@
  *            "upscale=bilinear|sgsr" how a frame smaller than its place on
  *            screen is scaled up; "padinput=sdl" the legacy input (the first
  *            SDL gamepad as player 1); "vkdriver=" the custom Vulkan driver
- *            (vkdriver.c)
+ *            (vkdriver.c); frame generation (hw/xbox/hle/vk/framegen.h):
+ *            "framegen=2|3|4" the frames shown per game frame (else off),
+ *            "framegen_dll=" the user's Lossless.dll, "framegen_model=3|4"
+ *            LSFG 3.1 or 4, "framegen_perf=0|1" LSFG 4's lighter motion,
+ *            "framegen_flow=0|25-100" the motion detail (0 automatic)
  *
  * The core boots and runs on its own thread (FEX keeps per-thread state, so
  * boot and run share it). This thread owns the window: it hands the
@@ -28,6 +32,7 @@
 #include "native/net/net.h"
 #include "native/state/save.h"
 #include "native/hle/hle_native.h"
+#include "hw/xbox/hle/vk/framegen.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -290,18 +295,30 @@ EXPORT JNIEXPORT jboolean JNICALL Java_com_rfandango_haku_1x_NativeCoreActivity_
 }
 
 /* The FPS overlay (NativeCoreActivity): the title's frame rate and pacing,
- * and 1 when it renders by push-buffer decoding (else 0: D3D's hooks). */
+ * 1 when it renders by push-buffer decoding (else 0: D3D's hooks), and the
+ * frames frame generation added per second. */
 EXPORT JNIEXPORT jfloatArray JNICALL Java_com_rfandango_haku_1x_NativeCoreActivity_nativeGetFrameStats(JNIEnv *env,
                                                                                                     jclass cls)
 {
-    float v[4];
+    float v[5];
     nc_present_stats(&v[0], &v[1], &v[2]);
     v[3] = nc_hle_pb_active() ? 1.0f : 0.0f;
-    jfloatArray a = (*env)->NewFloatArray(env, 4);
+    v[4] = nc_present_generated_fps();
+    jfloatArray a = (*env)->NewFloatArray(env, 5);
     if (a) {
-        (*env)->SetFloatArrayRegion(env, a, 0, 4, v);
+        (*env)->SetFloatArrayRegion(env, a, 0, 5, v);
     }
     return a;
+}
+
+/* The FPS overlay and the activity's notice (NativeCoreActivity): frame
+ * generation's state, "off", "starting", "x2".."x4", or "unavailable: why". */
+EXPORT JNIEXPORT jstring JNICALL Java_com_rfandango_haku_1x_NativeCoreActivity_nativeGetFrameGenStatus(JNIEnv *env,
+                                                                                                    jclass cls)
+{
+    char s[192];
+    hle_fg_status(s, sizeof(s));
+    return (*env)->NewStringUTF(env, s);
 }
 
 /* NativeCoreActivity: why the game can't run here (the GPU driver lacks
@@ -530,11 +547,9 @@ EXPORT int SDL_main(int argc, char *argv[])
      * app's own storage: the default (/data/local/tmp, xboxrun's) is the
      * shell's, where the app can't keep its SPIR-V cache, and every run
      * compiled every shader again (half-second hitches in new places). */
-    {
-        char base[512];
-        snprintf(base, sizeof(base), "%s/../hle", argv[2]);
-        setenv("HAKUX_NATIVE_BASE", base, 1);
-    }
+    char base[512];
+    snprintf(base, sizeof(base), "%s/../hle", argv[2]);
+    setenv("HAKUX_NATIVE_BASE", base, 1);
     /* debug: debug.hakux.env="NAME=value;NAME=value" sets the runner's
      * environment switches (NC_TRACE_*, HAKUX_HLE_*) for the next game, and
      * debug.hakux.env2 more of them (a property holds 91 characters) */
@@ -553,6 +568,8 @@ EXPORT int SDL_main(int argc, char *argv[])
     }
     NcOptions opt;
     nc_options_init(&opt);
+    /* frame generation: its translated shaders kept beside the HLE GPU's */
+    HleFgConfig fg = { .cache_dir = base, .performance = true, .flow = 0 };
     for (int i = 3; i < argc; i++) {
         if (nc_option(&opt, argv[i])) {
             continue;                           /* the core's (native/core/options.h) */
@@ -574,6 +591,21 @@ EXPORT int SDL_main(int argc, char *argv[])
         if (!strncmp(argv[i], "upscale=", 8)) {
             nc_present_set_upscale(!strcmp(argv[i] + 8, "sgsr") ? NC_UPSCALE_SGSR : NC_UPSCALE_BILINEAR);
         }
+        if (!strncmp(argv[i], "framegen=", 9)) {
+            fg.multiplier = (unsigned)atoi(argv[i] + 9);
+        }
+        if (!strncmp(argv[i], "framegen_dll=", 13)) {
+            fg.dll = argv[i] + 13;
+        }
+        if (!strncmp(argv[i], "framegen_model=", 15)) {
+            fg.model = atoi(argv[i] + 15) == 4;
+        }
+        if (!strncmp(argv[i], "framegen_perf=", 14)) {
+            fg.performance = atoi(argv[i] + 14) != 0;
+        }
+        if (!strncmp(argv[i], "framegen_flow=", 14)) {
+            fg.flow = (unsigned)atoi(argv[i] + 14);
+        }
         /* vkdriver=<driver dir>|<library>|<hook library dir>: the custom
          * Vulkan driver chosen in the settings (Turnip), via adrenotools. */
         if (!strncmp(argv[i], "vkdriver=", 9)) {
@@ -581,6 +613,13 @@ EXPORT int SDL_main(int argc, char *argv[])
         }
     }
     nc_options_apply(&opt);
+    mkdir(base, 0775);
+    hle_fg_configure(&fg);              /* before the core makes the GPU's device */
+    if (fg.multiplier >= 2) {
+        nc_log("hakuX-app", "frame generation x%u, LSFG %s%s, motion detail %u%% (0: automatic), %s",
+               fg.multiplier, fg.model ? "4" : "3.1", fg.model ? (fg.performance ? " performance" : " quality") : "",
+               fg.flow, fg.dll && fg.dll[0] ? fg.dll : "no Lossless.dll");
+    }
     nc_present_set_widescreen(opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN));
     nc_log("hakuX-app", "native core: disc %s, hdd %s%s", disc, argv[2], opt.uncap ? ", frame rate uncapped" : "");
 
