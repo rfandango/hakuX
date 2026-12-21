@@ -21,6 +21,17 @@ enum { HLE_UPSCALE_BILINEAR, HLE_UPSCALE_SGSR };
  * submitted and presented each frame four times. */
 bool hle_present_unchanged(struct ANativeWindow *win, uint64_t key);
 
+/* The panel's refresh period (ns; 0 unknown): frame generation spreads its
+ * frames over the refreshes a game frame lasts (vk/framegen.h). */
+void hle_present_set_refresh(uint64_t period_ns);
+/* Frames generated before the frame shown are still to come, one a refresh:
+ * the caller presents each refresh, paced by the panel (no skipped refresh,
+ * and no more than one present each, which would queue them up and show
+ * the next frame later). */
+bool hle_present_fg_pending(void);
+/* Frames generated and presented so far (the FPS overlay's count of them). */
+uint64_t hle_present_fg_count(void);
+
 /* Each display refresh, on the window's thread, these three in order.
  * begin: an image of win's swapchain (made or remade as the window comes,
  * goes or changes size), waiting for one: the panel's pace. *w, *h: the

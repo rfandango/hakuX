@@ -19,6 +19,13 @@
  * (GPL-3.0-or-later); SGSR is Qualcomm's sgsr1_shader_mobile.frag
  * (BSD-3-Clause, licenses/snapdragon-gsr.license.txt).
  *
+ * Frame generation (vk/framegen.h), when it's on: each new frame (after
+ * FXAA) is also drawn into frame generation's capture image, at most its size
+ * in the window, and the passes write up to three frames between the last one
+ * and it. The refreshes until the next frame show those, evenly, then the
+ * frame itself (the picture one frame late); each through the window's pass
+ * as the frame would be.
+ *
  * The queue is the render thread's too (hle_vk_queue_lock): queue order
  * puts our reads of a frame after its writes, and the render thread's next
  * write of the slot after our reads (its barriers). The device table is the
@@ -33,6 +40,7 @@
 #include "hw/xbox/hle/vk/back_int.h"
 #include "hw/xbox/hle/vk/compat.h"
 #include "hw/xbox/hle/vk/display.h"
+#include "hw/xbox/hle/vk/framegen.h"
 #include "hw/xbox/hle/vk/quirks.h"
 #include "hw/xbox/hle/vk/swapchain.h"
 
@@ -42,13 +50,15 @@
 #define PS_FRAMES 3             /* the presenter's submits in flight */
 #define PS_RAMP 1024            /* a frame's share of the ramp buffer (768 used) */
 
-enum { P_BILINEAR, P_AREA, P_SGSR, P_FXAA, P_COUNT };
+/* the window's pipelines (its format), then those into images of ours (RGBA8) */
+enum { P_BILINEAR, P_AREA, P_SGSR, P_FXAA, P_CAPTURE, P_COUNT };
+#define PS_SETS 3               /* a frame's descriptor sets: the window pass's, FXAA's, the capture's */
 
 typedef struct PsFrame {
     VkCommandPool pool;
     VkCommandBuffer cb;
     VkSemaphore acquired;       /* its swapchain image is ready */
-    VkDescriptorSet set[2];     /* the window pass's, FXAA's */
+    VkDescriptorSet set[PS_SETS];
     uint64_t value;             /* its last submit's on the timeline */
     bool ramp_stale;            /* its share of the ramp buffer is behind */
 } PsFrame;
@@ -101,6 +111,15 @@ static struct {
      * key (hle_present_unchanged) */
     bool shown;
     uint64_t shown_key;
+    /* frame generation (vk/framegen.h) */
+    uint64_t refresh_ns;        /* the panel's period (hle_present_set_refresh), 0 unknown */
+    uint64_t fg_serial;         /* the frame the passes last ran on */
+    int64_t fg_t, fg_interval;  /* when it came; the time between frames, smoothed */
+    unsigned fg_n;              /* frames generated before it (0: none) */
+    unsigned fg_r;              /* refreshes per frame when it came */
+    unsigned fg_j;              /* refreshes presented since */
+    unsigned fg_shown;          /* the last present's: generated i < fg_n, or fg_n: the frame */
+    uint32_t fg_w, fg_h;        /* the generated frames' size */
 } g_ps;
 
 /* ---- shaders ---- */
@@ -159,6 +178,26 @@ static const char k_fs_area[] =
     "    }\n"
     "  }\n"
     "  o = ramp(sum / wsum);\n"
+    "}\n";
+/* Frame generation's capture: the frame averaged down to the capture's size
+ * (extra.xy frame pixels per capture pixel; 1: copied as it is), no ramp. */
+static const char k_fs_capture[] =
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 r = clamp(pc.extra.xy, vec2(1.0), vec2(6.0));\n"
+    "  vec2 lo = v_uv * size - 0.5 * r, hi = lo + r;\n"
+    "  ivec2 i0 = ivec2(floor(lo)), i1 = ivec2(ceil(hi)) - 1, top = ivec2(size) - 1;\n"
+    "  vec3 sum = vec3(0.0);\n"
+    "  float wsum = 0.0;\n"
+    "  for (int y = i0.y; y <= i1.y; y++) {\n"
+    "    float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));\n"
+    "    for (int x = i0.x; x <= i1.x; x++) {\n"
+    "      float w = (min(hi.x, float(x + 1)) - max(lo.x, float(x))) * wy;\n"
+    "      sum += w * texelFetch(u_tex, clamp(ivec2(x, y), ivec2(0), top), 0).rgb;\n"
+    "      wsum += w;\n"
+    "    }\n"
+    "  }\n"
+    "  o = vec4(sum / wsum, 1.0);\n"
     "}\n";
 /* FXAA 3.11 Quality as PCSX2 tunes it (edges only: no subpixel blur), into
  * a frame-sized image: no ramp yet. */
@@ -394,10 +433,10 @@ static bool init(void)
     VkPipelineLayoutCreateInfo lci = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
         .pSetLayouts = &g_ps.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr };
-    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PS_FRAMES * 2 },
-                                   { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, PS_FRAMES * 2 } };
+    VkDescriptorPoolSize ps[2] = { { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PS_FRAMES * PS_SETS },
+                                   { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, PS_FRAMES * PS_SETS } };
     VkDescriptorPoolCreateInfo pci = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = PS_FRAMES * 2,
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = PS_FRAMES * PS_SETS,
         .poolSizeCount = 2, .pPoolSizes = ps };
     VkBufferCreateInfo bci = { .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = PS_FRAMES * PS_RAMP,
                                .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT };
@@ -426,9 +465,9 @@ static bool init(void)
                                         .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
                                         .queueFamilyIndex = g_hvk.qfam };
         VkSemaphoreCreateInfo si = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
-        VkDescriptorSetLayout l[2] = { g_ps.dsl, g_ps.dsl };
+        VkDescriptorSetLayout l[PS_SETS] = { g_ps.dsl, g_ps.dsl, g_ps.dsl };
         VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                            .descriptorPool = g_ps.dp, .descriptorSetCount = 2,
+                                            .descriptorPool = g_ps.dp, .descriptorSetCount = PS_SETS,
                                             .pSetLayouts = l };
         if (T.vkCreateCommandPool(g_hvk.dev, &cpi, NULL, &f->pool) != VK_SUCCESS ||
             T.vkCreateSemaphore(g_hvk.dev, &si, NULL, &f->acquired) != VK_SUCCESS ||
@@ -444,11 +483,14 @@ static bool init(void)
         f->ramp_stale = true;
     }
     g_ps.vs = module(HLE_SHADER_VERTEX, k_vs, "");
-    static const char *const body[P_COUNT] = { k_fs_bilinear, k_fs_area, k_fs_sgsr, k_fs_fxaa };
+    static const char *const body[P_COUNT] = { k_fs_bilinear, k_fs_area, k_fs_sgsr, k_fs_fxaa, k_fs_capture };
     for (unsigned i = 0; i < P_COUNT; i++) {
-        g_ps.fs[i] = module(HLE_SHADER_FRAGMENT, k_fs_head, body[i]);
+        /* the capture's only with frame generation on */
+        g_ps.fs[i] = i == P_CAPTURE && hle_fg_multiplier() < 2 ? VK_NULL_HANDLE
+                                                               : module(HLE_SHADER_FRAGMENT, k_fs_head, body[i]);
     }
     g_ps.pipe[P_FXAA] = pipeline(g_ps.fs[P_FXAA], VK_FORMAT_R8G8B8A8_UNORM);
+    g_ps.pipe[P_CAPTURE] = pipeline(g_ps.fs[P_CAPTURE], VK_FORMAT_R8G8B8A8_UNORM);
     hle_log("hakuX-hle-back", "present: ready (shaders: bilinear %d, averaging %d, SGSR %d, FXAA %d)",
             g_ps.fs[P_BILINEAR] != VK_NULL_HANDLE, g_ps.fs[P_AREA] != VK_NULL_HANDLE,
             g_ps.fs[P_SGSR] != VK_NULL_HANDLE, g_ps.pipe[P_FXAA] != VK_NULL_HANDLE);
@@ -648,6 +690,14 @@ static bool wait_value(uint64_t v)
     return r == VK_SUCCESS;
 }
 
+/* generated frames presented (hle_present_fg_count; read by the app's threads) */
+static uint64_t g_fg_presented;
+
+uint64_t hle_present_fg_count(void)
+{
+    return __atomic_load_n(&g_fg_presented, __ATOMIC_RELAXED);
+}
+
 /* the presenter's calls and waits (statistics) */
 static int64_t g_submit_ns, g_present_ns, g_wait_ns, g_acquire_ns;
 
@@ -657,8 +707,21 @@ static void lose_window(void)
     drop_window();
 }
 
+void hle_present_set_refresh(uint64_t period_ns)
+{
+    g_ps.refresh_ns = period_ns;
+}
+
+bool hle_present_fg_pending(void)
+{
+    return g_ps.fg_n && g_ps.fg_shown < g_ps.fg_n;
+}
+
 bool hle_present_unchanged(struct ANativeWindow *win, uint64_t key)
 {
+    if (hle_present_fg_pending()) {
+        return false;                   /* generated frames still to show, one a refresh */
+    }
     if (!g_ps.shown || !win || win != g_ps.win || g_ps.stale || !g_ps.sc || key != g_ps.shown_key ||
         (uint32_t)ANativeWindow_getWidth(win) != g_ps.wsize.width ||
         (uint32_t)ANativeWindow_getHeight(win) != g_ps.wsize.height || hle_disp_gamma_seq() != g_ps.ramp_gen) {
@@ -886,6 +949,67 @@ static void log_path(unsigned p, bool fxaa, uint32_t vw, uint32_t vh)
             p == P_AREA ? "averaged down" : p == P_SGSR ? "scaled up by SGSR" : "bilinear");
 }
 
+/* Frame generation, at a new frame (src: it, or its FXAA image, both
+ * SHADER_READ_ONLY_OPTIMAL; vw x vh: its place in the window, in pixels): the
+ * refreshes it should last, the capture drawn, the passes run. Sets fg_n to
+ * the frames generated before it (0: the frame is shown at once, as without). */
+static void fg_frame(VkCommandBuffer cb, PsFrame *f, VkImageView src, float vw, float vh)
+{
+    const int64_t now = hle_now_ns();
+    const int64_t d = g_ps.fg_t ? now - g_ps.fg_t : 0;
+    g_ps.fg_serial = g_ps.serial;
+    g_ps.fg_t = now;
+    g_ps.fg_n = g_ps.fg_j = g_ps.fg_shown = 0;
+    if (hle_fg_multiplier() < 2 || !g_ps.pipe[P_CAPTURE]) {
+        return;
+    }
+    /* The time between frames, as the presenter picks them up (whole refreshes),
+     * smoothed; a pause starts it again. The refreshes a frame lasts decide how
+     * many frames can go between: none for a game at the panel's rate. */
+    if (d > 0 && d < 250000000ll) {
+        g_ps.fg_interval = g_ps.fg_interval ? g_ps.fg_interval + (d - g_ps.fg_interval) / 4 : d;
+    } else {
+        g_ps.fg_interval = 0;
+    }
+    const int64_t period = g_ps.refresh_ns ? (int64_t)g_ps.refresh_ns : 16666667ll;
+    const unsigned r = g_ps.fg_interval ? (unsigned)MIN(MAX((g_ps.fg_interval + period / 2) / period, 1), 8) : 1;
+    const unsigned cap = MIN(hle_fg_multiplier() - 1, r - 1);
+    uint32_t cw = 0, ch = 0;
+    VkImage cimg = VK_NULL_HANDLE;
+    const VkImageView cv = hle_fg_capture(g_ps.f.w, g_ps.f.h, (uint32_t)(vw + 0.5f), (uint32_t)(vh + 0.5f), &cw,
+                                          &ch, &cimg, idle);
+    if (!cv) {
+        return;
+    }
+    /* The frame drawn into the capture (read as the window's pass reads it: no
+     * barrier on it), left GENERAL for the passes' copy out of it. Its last
+     * reader was that copy, at an earlier frame. */
+    barrier(cb, cimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    rendering(cb, cv, cw, ch, false);
+    const float pc[12] = { -1.0f, -1.0f, 1.0f, 1.0f, (float)g_ps.f.w / (float)cw, (float)g_ps.f.h / (float)ch,
+                           0, 0, 1.0f, 0, 0, 1.0f };
+    quad(cb, f, 2, g_ps.pipe[P_CAPTURE], src, pc, cw, ch);
+    T.vkCmdEndRendering(cb);
+    barrier(cb, cimg, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+            VK_ACCESS_2_TRANSFER_READ_BIT);
+    /* every frame goes through the passes (their history), cap 0 or not */
+    g_ps.fg_n = hle_fg_run(cb, g_ps.f.w, g_ps.f.h, cap);
+    g_ps.fg_r = r;
+    g_ps.fg_w = cw;
+    g_ps.fg_h = ch;
+    static unsigned s_r, s_n;
+    if (r != s_r || g_ps.fg_n != s_n) {
+        s_r = r;
+        s_n = g_ps.fg_n;
+        hle_log("hakuX-hle-back", "present: frame generation: a frame every %u refresh%s (%.2f ms), %u generated "
+                "between frames, at %ux%u", r, r == 1 ? "" : "es", period / 1e6, g_ps.fg_n, cw, ch);
+    }
+}
+
 void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, uint64_t key)
 {
     g_ps.shown = false;
@@ -941,6 +1065,28 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
             fxaa_done = true;
         }
     }
+    /* the picture this refresh: the frame, or one generated before it */
+    uint32_t pw = g_ps.f.w, ph = g_ps.f.h;
+    bool generated = false;
+    if (g_ps.have) {
+        if (g_ps.fg_serial != g_ps.serial) {
+            fg_frame(cb, f, src, sx * (float)ww, sy * (float)wh);
+        }
+        if (g_ps.fg_n) {
+            /* fg_r refreshes for fg_n + 1 pictures, evenly; the frame from the
+             * last share on, until the next one comes */
+            const unsigned i = MIN(g_ps.fg_j * (g_ps.fg_n + 1) / g_ps.fg_r, g_ps.fg_n);
+            const VkImageView gv = i < g_ps.fg_n ? hle_fg_view(i) : VK_NULL_HANDLE;
+            if (gv) {
+                src = gv;
+                pw = g_ps.fg_w;
+                ph = g_ps.fg_h;
+                generated = true;
+            }
+            g_ps.fg_shown = gv ? i : g_ps.fg_n;
+            g_ps.fg_j++;
+        }
+    }
     VkImage dst = g_ps.img[g_ps.idx];
     barrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -950,7 +1096,7 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
         /* the frame's pixels per window pixel: over 1 (either axis) averaged
          * down, under 1 scaled up as chosen */
         const float vw = sx * (float)ww, vh = sy * (float)wh;
-        const float rx = (float)g_ps.f.w / vw, ry = (float)g_ps.f.h / vh;
+        const float rx = (float)pw / vw, ry = (float)ph / vh;
         unsigned p = P_BILINEAR;
         float pc[12] = { -sx, -sy, sx, sy, 0.0f, 0.0f, 0.0f, 0.0f, g_ps.rot[0], g_ps.rot[1], g_ps.rot[2], g_ps.rot[3] };
         if ((rx > 1.01f || ry > 1.01f) && average && g_ps.pipe[P_AREA]) {
@@ -959,13 +1105,15 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
             pc[5] = ry;
         } else if ((rx < 0.99f || ry < 0.99f) && upscale == HLE_UPSCALE_SGSR && g_ps.pipe[P_SGSR]) {
             p = P_SGSR;
-            pc[4] = 1.0f / (float)g_ps.f.w;
-            pc[5] = 1.0f / (float)g_ps.f.h;
-            pc[6] = (float)g_ps.f.w;
-            pc[7] = (float)g_ps.f.h;
+            pc[4] = 1.0f / (float)pw;
+            pc[5] = 1.0f / (float)ph;
+            pc[6] = (float)pw;
+            pc[7] = (float)ph;
         }
         quad(cb, f, 0, g_ps.pipe[p], src, pc, iw, ih);
-        log_path(p, fxaa_done, (uint32_t)(vw + 0.5f), (uint32_t)(vh + 0.5f));
+        if (!generated) {               /* (the game's frames' path: the generated ones' alternate with it) */
+            log_path(p, fxaa_done, (uint32_t)(vw + 0.5f), (uint32_t)(vh + 0.5f));
+        }
     }
     T.vkCmdEndRendering(cb);
     barrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
@@ -1033,6 +1181,9 @@ void hle_present_end(float sx, float sy, bool fxaa, int upscale, bool average, u
     if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
         g_ps.shown = true;
         g_ps.shown_key = key;
+        if (generated) {
+            __atomic_fetch_add(&g_fg_presented, 1, __ATOMIC_RELAXED);
+        }
     }
     if (pr == VK_ERROR_OUT_OF_DATE_KHR || (pr == VK_SUBOPTIMAL_KHR && g_ps.follows)) {
         g_ps.stale = true;
