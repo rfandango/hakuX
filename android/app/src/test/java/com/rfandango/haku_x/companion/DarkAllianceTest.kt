@@ -13,10 +13,9 @@ class DarkAllianceTest {
   private val reader = DarkAllianceReader(p)
   private val figure = guest.room(0x80)
   private var nextFile = 0
-  private var nextText = 0
 
   /** A text under its name, at the place that the game would look for it first. */
-  private fun words(name: String, text: String) = with(guest) {
+  private fun words(name: String, text: String, texts: Int = TEXTS) = with(guest) {
     var sum = 0
     for (letter in name) {
       sum += letter.code
@@ -29,9 +28,8 @@ class DarkAllianceTest {
     text(at, name)
     short(at + (name.length + 2 and 1.inv()), *text.map { it.code }.toIntArray(), 0)
     var place = sum and 0xfff
-    while (bytes.getInt(TEXTS + place * 4) != 0) place = place + 1 and 0xfff
-    int(TEXTS + place * 4, at)
-    nextText++
+    while (bytes.getInt(texts + place * 4) != 0) place = place + 1 and 0xfff
+    int(texts + place * 4, at)
   }
 
   /** A picture of eight by eight pixels, of which the first [width] by [height] are used, with all of them in one colour. */
@@ -145,6 +143,40 @@ class DarkAllianceTest {
     assertEquals("Long Sword", read(reader)!!.lines[2])
   }
 
+  /** In the second game stones are set in things, which has a name of its own for each pair of them. */
+  @Test
+  fun secondGame() = with(guest) {
+    val p = At.SECOND
+    int(p.players, 1)
+    int(p.world, room(0x80))
+    text(p.area, "caravan")
+    text(p.player, "Dorn")
+    int(p.player + At.CHARACTER, 9)
+    byte(p.player + At.LEVEL_BEFORE, 1, 1)
+    int(p.needed, 0, 1000)
+    float(p.player + At.HEALTH, 17f, 17f)
+    float(p.player + At.MAGIC, 8f, 8f)
+    byte(p.player + p.moreHealth, 5)
+    float(p.player + p.weight, 12f, 240f)
+    int(p.player + p.figure, figure)
+    for (i in 0 until p.spellCount) short(p.player + p.spells + i * p.spellSize + At.SPELL_ICON, 0xffff)
+    val sword = p.player + p.things
+    val kind = room(0x30)
+    val names = listOf("shortsword", "itm_Keen", "itm_Speed").associateWith { room(32).also { at -> text(at, it) } }
+    int(kind, names.getValue("shortsword"))
+    int(sword, kind, 1, 3)
+    byte(sword + At.MADE, 1, 2, 3, 1)
+    int(At.STONES_FRONT + (2 * 14 + 3) * 4, names.getValue("itm_Keen"))
+    int(At.STONES_BACK + (2 * 14 + 3) * 4, names.getValue("itm_Speed"))
+    int(p.player + p.figure + At.WORN, sword)
+    words("shortsword_name", "Short Sword", SECOND_TEXTS)
+    words("itm_Keen", "Keen", SECOND_TEXTS)
+    words("itm_Speed", "of Speed", SECOND_TEXTS)
+    val f = read(DarkAllianceReader(p))!!
+    assertEquals(listOf(17, 22, 5, -1), listOf(f[Field.Health], f[Field.Capacity], f[Field.Face], f[Field.Selected]))
+    assertEquals("+3 Keen Short Sword of Speed", f.lines[2])
+  }
+
   @Test
   fun quests() = with(guest) {
     start()
@@ -227,5 +259,6 @@ class DarkAllianceTest {
   private companion object {
     const val FILES = 0x27e708
     const val TEXTS = 0x430d00
+    const val SECOND_TEXTS = 0x4bfc50
   }
 }

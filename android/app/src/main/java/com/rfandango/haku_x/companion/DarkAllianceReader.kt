@@ -29,8 +29,6 @@ internal class DarkAlliance(
   val moreHealth: Int, val moreMagic: Int,
   /** The experience for each level, from the first on. */
   val needed: Int,
-  /** The names of those for magic and for health. */
-  val manaPotions: Set<String>, val healthPotions: Set<String>,
   val quests: Int,
   /** Offsets of his spells and of the number of the one that he casts. */
   val spells: Int, val spellSize: Int, val spellCount: Int, val chosen: Int,
@@ -101,8 +99,8 @@ internal class DarkAllianceReader(private val p: DarkAlliance) : GameReader {
     for (i in 0 until m.i32(potions + THINGS_MOST * p.thingSize).coerceIn(0, THINGS_MOST)) {
       val thing = potions + i * p.thingSize
       val name = kindName(m, m.pointer(thing))
-      if (name in p.manaPotions) f[Field.ManaPotions] += m.u16(thing + THING_COUNT)
-      if (name in p.healthPotions) f[Field.HealthPotions] += m.u16(thing + THING_COUNT)
+      if (name in MANA) f[Field.ManaPotions] += m.u16(thing + THING_COUNT)
+      if (name in HEALING) f[Field.HealthPotions] += m.u16(thing + THING_COUNT)
     }
     val quiver = worn(m, QUIVER)
     f[Field.Reserve] = if (quiver == 0) -1 else m.u16(quiver + THING_COUNT)
@@ -393,6 +391,49 @@ internal class DarkAllianceReader(private val p: DarkAlliance) : GameReader {
       return if (low and BETTER == 0) whole else "$whole +${low and BETTER}"
     }
 
+    // In a thing of the second game: how well it is made, the two stones in it, and whether they are.
+    const val MADE = 0x10
+    const val STONE = 0x11
+    const val OTHER_STONE = 0x12
+    const val STONES = 0x13
+    private const val PLAIN = 1
+    private const val STONE_KINDS = 14
+    private const val QUALITIES = 0x218268 // pointers to names
+    private const val QUALITY_COUNT = 8
+
+    // Pointers to names for each pair of stones, in front of the thing and behind it, and as many for armour behind those for a weapon.
+    const val STONES_FRONT = 0x2182e8
+    const val STONES_BACK = 0x2185f8
+    private const val STONES_ARMOUR = 0x620
+    private const val KIND_PLACE = 0x18
+    private const val KIND_GROUP = 0x19
+    private const val GLOVES = 8
+
+    /** In the second one it goes by how well it is made and by the two stones in it. */
+    private fun secondName(m: GuestMemory, engine: Snowblind, thing: Int): String {
+      val kind = m.pointer(thing)
+      val name = engine.text(m, kindName(m, kind) + "_name")
+      val state = m.i32(thing + THING_STATE)
+      if (name.isEmpty() || state and UNKNOWN != 0) return name
+      fun word(pointer: Int) = engine.text(m, m.text(m.i32(pointer), 32))
+      val made = m.u8(thing + MADE)
+      val stone = m.u8(thing + STONE)
+      val other = m.u8(thing + OTHER_STONE)
+      val set = m.u8(thing + STONES) != 0 && stone + other != 0 && stone < STONE_KINDS && other < STONE_KINDS
+      val armour = if (m.u8(kind + KIND_GROUP) != 0 && m.u8(kind + KIND_PLACE) != GLOVES) STONES_ARMOUR else 0
+      val pair = armour + (stone * STONE_KINDS + other) * 4
+      val whole = put(
+        listOf(
+          if (made != PLAIN && made < QUALITY_COUNT) word(QUALITIES + made * 4) else "", if (set) word(STONES_FRONT + pair) else "",
+          name, if (set) word(STONES_BACK + pair) else "",
+        ),
+      )
+      return if (state and BETTER == 0) whole else "+${state and BETTER} $whole"
+    }
+
+    private val MANA = setOf("rejuvpotion", "lesrejuvpotion", "exrejuvpotion")
+    private val HEALING = setOf("healingpotion", "leshealingpotion", "exhealingpotion")
+
     val FIRST = DarkAlliance(
       engine = Snowblind(files = 0x27e708, fileSize = 0x44, texts = 0x430d00),
       font = 0x234504, world = 0x260bb4, area = 0x234268,
@@ -400,14 +441,26 @@ internal class DarkAllianceReader(private val p: DarkAlliance) : GameReader {
       players = 0x156dd8, player = 0x40f978,
       weight = 0x124, things = 0x138, thingSize = 16, figure = 0x3368, moreHealth = 0, moreMagic = 0,
       needed = 0x156670,
-      manaPotions = setOf("rejuvpotion", "lesrejuvpotion", "exrejuvpotion"),
-      healthPotions = setOf("healingpotion", "leshealingpotion", "exhealingpotion"),
       quests = 0x40f978 + 0x2358,
       spells = 0x33b8, spellSize = 0x50, spellCount = 15, chosen = 0x3883, icons = 0x262768, iconCount = 24,
       mapMiddle = 0x2606f0, mapSeen = 0x260050, turn = 0x26083c, signs = 0x260528, signCount = 0x25ff28,
       signsMost = 14, // the middle of the map is not far behind them
       mapSide = 33, mapScale = .12f,
       name = ::firstName, faces = intArrayOf(0), frames = 1,
+    )
+
+    val SECOND = DarkAlliance(
+      engine = Snowblind(files = 0x2b2668, fileSize = 0x44, texts = 0x4bfc50),
+      font = 0x265b1c, world = 0x293ca0, area = 0x265880,
+      busy = intArrayOf(0x293cac, 0x293cc0, 0x293b98, 0x293cb4), noGauges = 0x293dbc, bareArea = null,
+      players = 0x2101f0, player = 0x4945f0,
+      weight = 0x164, things = 0x188, thingSize = 24, figure = 0x57b8, moreHealth = 0x630b, moreMagic = 0x6301,
+      needed = 0x20f4b8, quests = 0x457560,
+      spells = 0x6058, spellSize = 0x58, spellCount = 4, chosen = 0, icons = 0x2965d0, iconCount = 86,
+      mapMiddle = 0x2937c0, mapSeen = 0x292e90, turn = 0x293920, signs = 0x293378, signCount = 0x292d38,
+      signsMost = 34, // as in the first one
+      mapSide = 33, mapScale = .12f,
+      name = ::secondName, faces = intArrayOf(0, 1, 0, 6, 0, 1, 2, 4, 3, 5), frames = 7,
     )
   }
 }

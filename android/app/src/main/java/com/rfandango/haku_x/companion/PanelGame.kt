@@ -64,6 +64,9 @@ internal enum class PanelGame(
   FlatOut2(0x454d0020, 0x446dd191, { FlatOutReader() }, { FlatOutGauges(it) }, { emptyMap() }),
   DarkAlliance(
     0x564e0006, 0x3dd07136, { DarkAllianceReader(DarkAllianceReader.FIRST) }, { DarkAllianceGauges(second = false) }, { emptyMap() },
+  ),
+  DarkAlliance2(
+    0x4950000a, 0x3fafface, { DarkAllianceReader(DarkAllianceReader.SECOND) }, { DarkAllianceGauges(second = true) }, { emptyMap() },
   );
 
   companion object {
