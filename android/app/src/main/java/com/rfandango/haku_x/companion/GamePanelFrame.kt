@@ -47,6 +47,10 @@ internal enum class Field {
     // Driv3r. The gauges of a mission are first and second.
     DriverMeters, DriverFirst, DriverSecond,
 
+    // Midnight Club 3. Of the special move he keeps some, and has a part of the next. The checkpoints passed have a bit each.
+    MidnightClubSpecial, MidnightClubKept, MidnightClubNext, MidnightClubUsed, MidnightClubPassed, MidnightClubPassedLater,
+    MidnightClubTarget, LastLap,
+
     Points,
 }
 

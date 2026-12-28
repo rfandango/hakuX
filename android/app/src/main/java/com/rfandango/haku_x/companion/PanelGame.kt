@@ -69,7 +69,8 @@ internal enum class PanelGame(
     0x4950000a, 0x3fafface, { DarkAllianceReader(DarkAllianceReader.SECOND) }, { DarkAllianceGauges(second = true) }, { emptyMap() },
   ),
   Godfather(0x4541007d, 0x43e862e2, { GodfatherReader() }, { GodfatherGauges(it) }, { GodfatherPictures.load(it) }),
-  Driver3(0x49470038, 0x40b1d04f, { DriverReader() }, { DriverGauges(it) }, { DriverMap.load(it) }, DriverMap::load);
+  Driver3(0x49470038, 0x40b1d04f, { DriverReader() }, { DriverGauges(it) }, { DriverMap.load(it) }, DriverMap::load),
+  MidnightClub3(0x54540079, 0x4243929f, { MidnightClubReader(MidnightClubReader.DUB_EDITION) }, { MidnightClubGauges(it) }, { emptyMap() });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
