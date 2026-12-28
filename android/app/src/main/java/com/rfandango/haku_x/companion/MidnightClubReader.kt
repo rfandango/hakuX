@@ -26,6 +26,8 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     /** The functions of a player's record in a race. */
     val playerEntry: Int,
     val cityCount: Int,
+    // Of the record of the career: his money, his races, and the name of the place that he has chosen on the map.
+    val money: Int, val careerRaces: Int, val chosen: Int,
   )
 
   private class Records(val player: Int, val vehicle: Int, val display: Int, val race: Int)
@@ -53,7 +55,7 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     map(m, r, f)
     // The map in the menu of the career says how much he has.
     val record = career(m)
-    f[Field.Money] = if (record == 0) -1 else max(m.i32(record + 0x838), 0)
+    f[Field.Money] = if (record == 0) -1 else max(m.i32(record + at.money), 0)
     pictures(m, r, f)
     return true
   }
@@ -144,6 +146,12 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
   private fun racerCount(m: GuestMemory): Int {
     val racers = m.pointer(at.racers)
     return if (racers == 0) 0 else m.i32(racers + 0x28).coerceIn(0, MOST_RACERS)
+  }
+
+  /** The number that the career has for one of the others, or -1. */
+  private fun hookman(m: GuestMemory, racer: Int): Int {
+    val person = m.pointer(racer + 0x4c)
+    return if (person == 0) -1 else m.i32(person + 0x88)
   }
 
   private fun race(m: GuestMemory, r: Records, f: GamePanelFrame): Boolean {
@@ -254,10 +262,16 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
   private fun racers(m: GuestMemory, r: Records, map: MapSquare, f: GamePanelFrame) {
     val racers = m.pointer(at.racers)
     val count = racerCount(m)
+    // Around the city of the career the game's map has only the ones who want to race him.
+    val waiting = if (career(m) == 0 || hasCheckpoints(f[Field.Event])) null else buildSet<Int> {
+      races(m, f[Field.Scene] - 1) { race, _ -> m.u8(race + 9).let { if (it < 0x80) add(it) } }
+    }
     val byRank = IntArray(MOST_RACERS + 1)
     for (i in 0 until count) {
       val other = if (i == 0) 0 else m.pointer(racers + i * 4)
-      if (other != 0) spot(m, m.pointer(other + 0x14))?.let { mark(f, map, it, RoadMark.Rival, 0x66b6d5) }
+      if (other != 0 && (waiting == null || hookman(m, other) in waiting)) {
+        spot(m, m.pointer(other + 0x14))?.let { mark(f, map, it, RoadMark.Rival, 0x66b6d5) }
+      }
       val entry = if (RaceText.shows(f, RaceText.RANK)) entry(m, r.race, i) else 0
       val rank = if (entry == 0) 0 else m.i32(entry + 0x14)
       if (rank in 1..MOST_RACERS) byRank[rank] = i + 1
@@ -283,8 +297,8 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
   /** Gives each race that the career has for him now, with where it begins. */
   private inline fun races(m: GuestMemory, city: Int, use: (race: Int, place: Int) -> Unit) {
     val record = career(m)
-    val begin = if (record == 0) 0 else m.pointer(record + RACES)
-    val end = if (record == 0) 0 else m.pointer(record + RACES + 4)
+    val begin = if (record == 0) 0 else m.pointer(record + at.careerRaces)
+    val end = if (record == 0) 0 else m.pointer(record + at.careerRaces + 4)
     val cities = m.pointer(at.cities)
     if (begin == 0 || cities == 0 || end - begin !in 0..256 * RACE_SIZE) return
     val starts = m.pointer(cities + city * 0x50 + 0x20)
@@ -323,10 +337,10 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     val record = career(m)
     if (record == 0) return
     if (number >= 0) {
-      val chosen = m.pointer(record + RACES) + number * RACE_SIZE
+      val chosen = m.pointer(record + at.careerRaces) + number * RACE_SIZE
       races(m, city) { race, place -> if (race == chosen) mark(place) }
     } else {
-      val name = m.text(record + 0x3c, 12)
+      val name = m.text(record + at.chosen, 12)
       if (name.isNotEmpty()) places(m, r, city) { place, _ -> if (m.text(place, 12) == name) mark(place + 0x34) }
     }
   }
@@ -415,7 +429,13 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     races(m, city) { race, place ->
       val club = m.u8(race + 10).toByte().toInt()
       val hookman = m.u8(race + 9).toByte()
-      add(place, if (club >= 0) MidnightClubGauges.CLUB_RACE else if (hookman >= 0) MidnightClubGauges.HOOKMAN else MidnightClubGauges.CITY_RACE, club == ownClass)
+      val kind = when {
+        club >= 0 -> MidnightClubGauges.CLUB_RACE
+        hookman >= 0 -> MidnightClubGauges.HOOKMAN
+        city == TOKYO -> MidnightClubGauges.TOKYO_RACE
+        else -> MidnightClubGauges.CITY_RACE
+      }
+      add(place, kind, club == ownClass)
     }
     return rows
   }
@@ -424,7 +444,12 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     val DUB_EDITION = Addresses(
       flow = 0x51886c, clock = 0x51890c, players = 0x5192d8, race = 0x4fc534, racers = 0x5192fc, career = 0x51893c, mode = 0x507b14,
       cities = 0x518904, target = 0x477cf4, borders = 0x4d0498, pictures = 0x4d0484, classes = 0x51885c, police = 0x4fc870, policeCars = 0x4fc7e8,
-      playerEntry = 0x433590, cityCount = 3,
+      playerEntry = 0x433590, cityCount = 3, money = 0x838, careerRaces = 0x7e4, chosen = 0x3c,
+    )
+    val REMIX = Addresses(
+      flow = 0x557ed0, clock = 0x557eec, players = 0x558814, race = 0x533e24, racers = 0x558838, career = 0x557f0c, mode = 0x53f2d4,
+      cities = 0x557ee4, target = 0x4b057c, borders = 0x507380, pictures = 0x50736c, classes = 0x557eb0, police = 0x534110, policeCars = 0x534088,
+      playerEntry = 0x469d14, cityCount = 4, money = 0xacc, careerRaces = 0xa5c, chosen = 0x40,
     )
 
     private const val CAREER = 2
@@ -467,7 +492,7 @@ internal class MidnightClubReader(private val at: Addresses) : GameReader {
     private const val MOST_RACERS = 8
 
     // Of the career.
-    const val RACES = 0x7e4
+    private const val TOKYO = 3
     const val RACE_SIZE = 0x4c
 
     /** So many marks have room before their headings. */

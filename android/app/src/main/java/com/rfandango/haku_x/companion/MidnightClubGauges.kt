@@ -96,6 +96,18 @@ internal class MidnightClubGauges(private val words: CompanionWords) : GameGauge
                 disc(x, y, size * .28f, RED)
             }
             HOOKMAN -> triangle(x, y, 0f, size * .5f, BLUE)
+            TOKYO_RACE -> {
+                path.rewind()
+                path.moveTo(x, y - size * .4f)
+                path.lineTo(x + size * .4f, y)
+                path.lineTo(x, y + size * .4f)
+                path.lineTo(x - size * .4f, y)
+                path.close()
+                stroke(Pen.BLACK, size * .32f)
+                canvas.drawPath(path, paint)
+                stroke(PURPLE, size * .14f)
+                canvas.drawPath(path, paint)
+            }
             else -> {
                 val cell = if (kind == CLUB_RACE) (if (own) 3 else 4) else kind - GARAGE
                 val s = size * if (kind == CLUB_RACE) 1.1f else 1.3f
@@ -401,8 +413,9 @@ internal class MidnightClubGauges(private val words: CompanionWords) : GameGauge
         const val GARAGE = 3
         const val TOURNAMENT = 4
         const val TRANSPORT = 5
-        private val NAMES = arrayOf("CITY RACES", "RACERS", "CLUB RACES", "GARAGE", "TOURNAMENTS", "MOVERS")
-        private val CITIES = arrayOf("SAN DIEGO", "ATLANTA", "DETROIT")
+        const val TOKYO_RACE = 6 // only the Remix has these
+        private val NAMES = arrayOf("CITY RACES", "RACERS", "CLUB RACES", "GARAGE", "TOURNAMENTS", "MOVERS", "TOKYO RACES")
+        private val CITIES = arrayOf("SAN DIEGO", "ATLANTA", "DETROIT", "TOKYO")
         private val SPECIALS = arrayOf("ZONE", "AGRO", "ROAR")
 
         /** The kind of race that lasts as long as the time that the checkpoints bring. */
@@ -425,6 +438,7 @@ internal class MidnightClubGauges(private val words: CompanionWords) : GameGauge
         private const val MAP_GROUND = 0xff2a2d31.toInt()
         private const val MAP_STRIPE = 0xff232529.toInt()
         private const val FRAME = 0xffb9c0c8.toInt()
+        private const val PURPLE = 0xff6a34f0.toInt()
         private const val STEEL = 0xff3d4a6b.toInt()
         private const val LABEL = 0xff8fa3d0.toInt()
         private const val TEXT = 0xffeef0f2.toInt()

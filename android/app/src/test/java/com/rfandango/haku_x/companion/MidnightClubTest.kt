@@ -69,7 +69,9 @@ class MidnightClubTest {
   fun drivingAround() = with(guest) {
     play(0)
     int(at.mode, 2)
-    int(at.career, room(0x10).also { career -> int(career + 0xc, room(0x840).also { int(it + 0x838, 1500) }) })
+    val career = room(0x840)
+    int(at.career, room(0x10).also { int(it + 0xc, career) })
+    int(career + at.money, 1500)
     int(at.target, -1)
     // One of the policemen is after him, one after another, and one only waits.
     int(at.police, 3)
@@ -80,6 +82,18 @@ class MidnightClubTest {
       int(cop + 0x20c, one.second)
       int(cop + 0xc, room(0x24).also { int(it + 0x20, vehicle(0f, 0f, 0f, 1f)) })
     }
+    // Of the two others who drive around, one has a race for him.
+    int(racers + 0x28, 3)
+    for ((i, number) in listOf(4, 2).withIndex()) {
+      int(racers + 4 + i * 4, room(0x50).also { other ->
+        int(other + 0x14, vehicle(100f, 0f, 1f, 0f))
+        int(other + 0x4c, room(0x8c).also { int(it + 0x88, number) })
+      })
+    }
+    val offered = room(At.RACE_SIZE)
+    byte(offered + 8, 0, 2, 0xff)
+    int(career + at.careerRaces, offered, offered + At.RACE_SIZE)
+    int(at.cities, room(0x50).also { int(it + 0x20, room(0x30)) })
     val f = read(reader)!!
     assertEquals(100, f[Field.Speed])
     assertEquals(175, f[Field.Dial])
@@ -95,8 +109,9 @@ class MidnightClubTest {
     assertEquals(90, f[Field.Facing]) // with his back to the west
     assertEquals(1, f[Field.Police])
     assertEquals(RoadChase.On.ordinal, f[Field.Chase])
-    assertEquals(1, f[Field.Nearby])
-    assertEquals(0, f.values[Field.Points.ordinal + RoadSign.HEADING_AT])
+    assertEquals(2, f[Field.Nearby])
+    assertEquals(0, f[RoadSign.HEADING_AT])
+    assertEquals(270, f[RoadSign.HEADING_AT + 1])
   }
 
   @Test
