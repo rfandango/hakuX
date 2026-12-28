@@ -56,7 +56,10 @@ internal enum class PanelGame(
   ),
   Carbon(0x4541009e, 0x4528e930, { CarbonReader() }, { CarbonGauges(it) }, { emptyMap() }, CarbonMap::load),
   SpiderMan2002(0x41560006, 0x3cbba69a, { SpiderMan2002Reader() }, { SpiderMan2002Gauges() }, { emptyMap() }),
-  SpiderMan2(0x4156002b, 0x40acfc60, { SpiderMan2Reader() }, { SpiderMan2Gauges(it) }, { SpiderMan2Map.load(it) });
+  SpiderMan2(0x4156002b, 0x40acfc60, { SpiderMan2Reader() }, { SpiderMan2Gauges(it) }, { SpiderMan2Map.load(it) }),
+  UltimateSpiderMan(
+    0x41560035, 0x4304d22b, { UltimateSpiderManReader() }, { UltimateSpiderManGauges(it) }, { UltimateSpiderManCity.load(it) },
+  );
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

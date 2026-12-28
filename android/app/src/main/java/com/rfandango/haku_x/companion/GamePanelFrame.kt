@@ -30,6 +30,9 @@ internal enum class Field {
     // Spider-Man 2
     Indoors, Charging,
 
+    // Ultimate Spider-Man
+    Face, FoeHealth, FoeCapacity, Partner, PartnerHealth, PartnerCapacity,
+
     Points,
 }
 
