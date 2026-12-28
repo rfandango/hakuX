@@ -80,7 +80,8 @@ internal object RenderWare {
     return out
   }
 
-  private fun dxt(b: ByteBuffer, start: Int, w: Int, h: Int, kind: Int): IntArray {
+  /** The pixels of a compressed texture: DXT1 (0xc), 3 (0xe) or 5 (0xf). */
+  fun dxt(b: ByteBuffer, start: Int, w: Int, h: Int, kind: Int): IntArray {
     val out = IntArray(w * h)
     val colours = IntArray(4)
     val alphas = IntArray(8)

@@ -22,24 +22,23 @@ internal enum class PanelGame(
   val pictures: (XboxDisc) -> Map<String, Bitmap>,
 ) {
   LibertyCity(
-    0x5454000e, 0x3fcbd828, { CityReader(CityReader.LIBERTY_CITY) }, { gaugesOf("LibertyCity", it) },
+    0x5454000e, 0x3fcbd828, { CityReader(CityReader.LIBERTY_CITY) }, { CityGauges(CityName.LibertyCity, it) },
     { CityPictures.LIBERTY_CITY.load(it) },
   ),
   ViceCity(
-    0x5454000f, 0x3fccbfc7, { CityReader(CityReader.VICE_CITY) }, { gaugesOf("ViceCity", it) },
+    0x5454000f, 0x3fccbfc7, { CityReader(CityReader.VICE_CITY) }, { CityGauges(CityName.ViceCity, it) },
     { CityPictures.VICE_CITY.load(it) },
   ),
   SanAndreas(
-    0x545400a4, 0x42f24224, { CityReader(CityReader.SAN_ANDREAS) }, { gaugesOf("SanAndreas", it) },
+    0x545400a4, 0x42f24224, { CityReader(CityReader.SAN_ANDREAS) }, { CityGauges(CityName.SanAndreas, it) },
     { CityPictures.SAN_ANDREAS.load(it) },
-  );
+  ),
+  OutRun2006(0x53450088, 0x43fe6493, { OutRunReader() }, { OutRunGauges(it) }, { OutRunPictures.load(it) });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
     fun of(title: Long): PanelGame? = entries.firstOrNull {
       it.titleId == (title ushr 32).toInt() && it.built == title.toInt()
     }
-
-    private fun gaugesOf(name: String, words: CompanionWords): GameGauges = CityGauges(valueOf(name), words)
   }
 }

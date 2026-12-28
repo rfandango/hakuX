@@ -20,8 +20,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The Grand Theft Auto games with a page. */
+internal enum class CityName { LibertyCity, ViceCity, SanAndreas }
+
 /** The Grand Theft Auto games: a street map that turns like the game's, the time, money, stars, health, armour and speed. */
-internal class CityGauges(private val game: PanelGame, private val words: CompanionWords) : GameGauges() {
+internal class CityGauges(private val game: CityName, private val words: CompanionWords) : GameGauges() {
     /** What tells the cities apart in the drawing. */
     private class Look(
         val name: String, val accent: Int, val ground: Int, val cash: Int, val clock: Int, val armour: Int = 0xffb3cedf.toInt(),
@@ -31,13 +34,13 @@ internal class CityGauges(private val game: PanelGame, private val words: Compan
     )
 
     private val look = when (game) {
-        PanelGame.LibertyCity -> Look("Liberty City", 0xffffaa61.toInt(), 0xff32251e.toInt(), cash = 0xff8eafd6.toInt(),
+        CityName.LibertyCity -> Look("Liberty City", 0xffffaa61.toInt(), 0xff32251e.toInt(), cash = 0xff8eafd6.toInt(),
             clock = 0xfff1d6a6.toInt(), health = 0xffffaa61.toInt(), rim = Pen.BLACK, lettering = "LIBERTY CITY", gap = 3)
-        PanelGame.ViceCity -> Look("Vice City", 0xffff84c9.toInt(), 0xff361940.toInt(), cash = 0xff62dfb4.toInt(),
+        CityName.ViceCity -> Look("Vice City", 0xffff84c9.toInt(), 0xff361940.toInt(), cash = 0xff62dfb4.toInt(),
             clock = 0xff78dcfc.toInt(), armour = 0xff78dcfc.toInt(), health = 0xffff84c9.toInt(), rim = 0xffff84c9.toInt(), gap = -4)
-        PanelGame.SanAndreas -> Look("San Andreas", 0xff64e2ab.toInt(), 0xff1c3027.toInt(), cash = 0xff68b77d.toInt(), clock = Pen.INK, title = Pen.INK)
+        CityName.SanAndreas -> Look("San Andreas", 0xff64e2ab.toInt(), 0xff1c3027.toInt(), cash = 0xff68b77d.toInt(), clock = Pen.INK, title = Pen.INK)
     }
-    private val sanAndreas = game == PanelGame.SanAndreas
+    private val sanAndreas = game == CityName.SanAndreas
 
     /** What lies on the map: the markers with an icon, those without one, and the player's arrow. */
     enum class Layer { Icons, Plain, Player }
@@ -66,12 +69,12 @@ internal class CityGauges(private val game: PanelGame, private val words: Compan
         val face = textures["font1"] ?: return made
         made["title"] = title(textures["font2"] ?: face)
         made["digits"] = digits(face)
-        if (game == PanelGame.LibertyCity || game == PanelGame.ViceCity) {
+        if (game == CityName.LibertyCity || game == CityName.ViceCity) {
             made["heart"] = cell(face, 11, 5)
-            made["shield"] = if (game == PanelGame.LibertyCity) cell(face, 11, 3) else cell(face, 12, 1)
+            made["shield"] = if (game == CityName.LibertyCity) cell(face, 11, 3) else cell(face, 12, 1)
         }
         if (sanAndreas) made["star"] = cell(face, 13, 3)
-        if (game == PanelGame.ViceCity) made["star"] = cell(face, 14, 1)
+        if (game == CityName.ViceCity) made["star"] = cell(face, 14, 1)
         return made
     }
 
@@ -81,7 +84,7 @@ internal class CityGauges(private val game: PanelGame, private val words: Compan
     private fun cell(font: Bitmap, column: Int, row: Int): Bitmap {
         val w = font.width / 16
         val h = w * 5 / 4
-        return if (game == PanelGame.LibertyCity) Bitmap.createBitmap(font, w * column, h * row + 3, 29, 33)
+        return if (game == CityName.LibertyCity) Bitmap.createBitmap(font, w * column, h * row + 3, 29, 33)
         else Bitmap.createBitmap(font, w * column, h * row, w, h)
     }
 
@@ -128,7 +131,7 @@ internal class CityGauges(private val game: PanelGame, private val words: Compan
         DIGITS.characters.forEachIndexed { i, ch ->
             val part = when {
                 // These fonts have a second, taller set of digits in this row.
-                (sanAndreas || game == PanelGame.ViceCity) && ch.isDigit() -> cell(font, i, 9)
+                (sanAndreas || game == CityName.ViceCity) && ch.isDigit() -> cell(font, i, 9)
                 else -> letter(font, ch)
             }
             val halfWidth = if (ch == ':') 6 else 14
@@ -193,7 +196,7 @@ internal class CityGauges(private val game: PanelGame, private val words: Compan
 
         val width = RIGHT - column
         // Two of the names fill all of the picture, and the others only its right part.
-        val wide = if (sanAndreas || game == PanelGame.ViceCity) 520f else width + 3
+        val wide = if (sanAndreas || game == CityName.ViceCity) 520f else width + 3
         val high = wide * .164f
         if (picture("title", RIGHT - wide + 5, at(37f) + 6, wide, high, Pen.BLACK)) picture("title", RIGHT - wide, at(37f), wide, high, look.title)
         else label(look.name, RIGHT, at(100f), 56f, look.title, Pen.RIGHT, bold = true, width = width)
