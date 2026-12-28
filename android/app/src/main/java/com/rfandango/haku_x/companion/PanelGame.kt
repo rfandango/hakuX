@@ -41,7 +41,8 @@ internal enum class PanelGame(
   // Its pictures are out of its memory.
   SonsOfLiberty(0x4b4e0007, 0x3df6a137, { SonsOfLibertyReader() }, { SonsOfLibertyGauges() }, { emptyMap() }),
   Burnout3(0x4541005b, 0x4110bbd1, { BurnoutReader() }, { BurnoutGauges(it) }, { BurnoutPictures.load(it) }),
-  BatmanBegins(0x45410389, 0x4282157d, { BatmanBeginsReader() }, { BatmanBeginsGauges() }, { emptyMap() });
+  BatmanBegins(0x45410389, 0x4282157d, { BatmanBeginsReader() }, { BatmanBeginsGauges() }, { emptyMap() }),
+  SonicHeroes(0x5345002b, 0x3fc28e0d, { SonicHeroesReader() }, { SonicHeroesGauges() }, { SonicHeroesPictures.load(it) });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

@@ -13,6 +13,7 @@ internal class RwImage(val name: String, val width: Int, val height: Int, val pi
 /**
  * RenderWare's texture dictionaries (.txd) as the Xbox versions of the Grand Theft Auto games have them on the disc: DXT1, 3
  * and 5, and swizzled 8-bit pictures with a palette of 32 or 256 colours. Those in gta3.img are packed with LZO as well.
+ * Sonic Heroes has the same dictionaries, with some 32-bit pictures.
  */
 internal object RenderWare {
   private const val PACKED = 0x67a3a1ce
@@ -23,6 +24,7 @@ internal object RenderWare {
   private const val NAME = 8
   private const val FORMAT = 0x48
   private const val WIDTH = 0x50
+  private const val DEPTH = 0x54
   private const val KIND = 0x57
   private const val PIXELS = 0x5c
 
@@ -54,6 +56,9 @@ internal object RenderWare {
     if (kind != 0) {
       if (kind != 0xc && kind != 0xe && kind != 0xf || w < 4 || h < 4) return null
       return RwImage(name, w, h, dxt(b, at + PIXELS, w, h, kind))
+    }
+    if (b.get(at + DEPTH).toInt() == 32) {
+      return RwImage(name, w, h, IntArray(w * h) { b.getInt(at + PIXELS + 4 * swizzled(it % w, it / w, w, h)) })
     }
     val colours = when (b.getInt(at + FORMAT) and 0x6000) {
       0x4000 -> 32
