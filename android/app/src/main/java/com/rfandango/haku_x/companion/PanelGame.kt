@@ -59,7 +59,8 @@ internal enum class PanelGame(
   SpiderMan2(0x4156002b, 0x40acfc60, { SpiderMan2Reader() }, { SpiderMan2Gauges(it) }, { SpiderMan2Map.load(it) }),
   UltimateSpiderMan(
     0x41560035, 0x4304d22b, { UltimateSpiderManReader() }, { UltimateSpiderManGauges(it) }, { UltimateSpiderManCity.load(it) },
-  );
+  ),
+  TrueCrime(0x41560045, 0x43560b6b, { TrueCrimeReader() }, { TrueCrimeGauges(it) }, { TrueCrimePictures.load(it) });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

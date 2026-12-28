@@ -33,6 +33,10 @@ internal enum class Field {
     // Ultimate Spider-Man
     Face, FoeHealth, FoeCapacity, Partner, PartnerHealth, PartnerCapacity,
 
+    // True Crime: New York City. The crime has two bits for each precinct, and the sides a byte for each.
+    Stamina, Progress, TrueCrimeGood, TrueCrimeBad, TrueCrimeSouth, TrueCrimeNorth, TrueCrimeSides, TrueCrimeStance,
+    TrueCrimeLeft, TrueCrimeLeftClip, TrueCrimeLeftRoom,
+
     Points,
 }
 
@@ -53,6 +57,9 @@ internal class GamePanelFrame {
 
     /** The map that [Field.Mapped] is the sign of. */
     var floor: FloorMap.Shape? = null
+
+    /** The marks on the map that are always there, two numbers for each: its place and its icon. Never changed. */
+    var places: IntArray? = null
 
     /** The walls of the area that [Field.Scene] is the sign of, and the game's pictures once it has them. Neither is ever changed. */
     var walls: FloatArray? = null
