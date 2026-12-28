@@ -288,7 +288,7 @@ internal class CityReader(private val c: City) : GameReader {
     /** The panel's map ends this many metres from the player at its widest. */
     private const val WIDEST = 660
 
-    const val MARKERS = GamePanelFrame.POINT_COUNT / Marker.SIZE
+    const val MARKERS = 32
 
     /** Grenade, tear gas, molotov, shotgun, both rifles, both launchers, satchel charge. */
     private val ONE_ROUND = setOf(16, 17, 18, 25, 33, 34, 35, 36, 39)

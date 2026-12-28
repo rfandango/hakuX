@@ -19,6 +19,9 @@ internal enum class Field {
     // Beyond Good & Evil
     Capacity, BagRows, Storey, Mapped, Words,
 
+    // Metal Gear Solid 2
+    Weak, Breath, BreathCap, Others, Held, Equipped, Magazine, Radar, Height, RoomsShown, Doors, Phase, Alarm,
+
     Points,
 }
 
@@ -40,12 +43,16 @@ internal class GamePanelFrame {
     /** The map that [Field.Mapped] is the sign of. */
     var floor: FloorMap.Shape? = null
 
+    /** The walls of the area that [Field.Scene] is the sign of, and the game's pictures once it has them. Neither is ever changed. */
+    var walls: FloatArray? = null
+    var sheets: SonsOfLibertyPictures.Sheets? = null
+
     /** The offset of one of the positions. */
     fun pointX(index: Int): Int = values[Field.Points.ordinal + index] shr 16
     fun pointY(index: Int): Int = values[Field.Points.ordinal + index].toShort().toInt()
 
     companion object {
-        const val POINT_COUNT = 64
+        const val POINT_COUNT = 128
     }
 }
 

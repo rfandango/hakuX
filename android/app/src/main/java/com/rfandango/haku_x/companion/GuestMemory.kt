@@ -41,12 +41,16 @@ internal class GuestMemory(private val source: PageSource) {
 
   fun f32(at: Int): Float = Float.fromBits(i32(at))
 
-  /** The pointer at an address, or 0 when it can't be one: the title's own memory is below the kernel's window. */
-  fun pointer(at: Int): Int = i32(at).takeIf { it >= 0x10000 && it and 3 == 0 } ?: 0
+  /**
+   * The pointer at an address, or 0 when it can't be one. The title's own memory is below the kernel's half of the addresses,
+   * or in that half's window on the physical memory, where some titles put all they load.
+   */
+  fun pointer(at: Int): Int = i32(at).takeIf { (it >= 0x10000 || it in WINDOW) && it and 3 == 0 } ?: 0
 
   private companion object {
     const val SHIFT = 12
     const val PAGE = 1 shl SHIFT
     const val MASK = PAGE - 1
+    val WINDOW = (0x80010000).toInt()..(0x87ffffff).toInt()
   }
 }

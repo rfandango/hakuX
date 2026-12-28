@@ -36,7 +36,9 @@ internal enum class PanelGame(
   OutRun2006(0x53450088, 0x43fe6493, { OutRunReader() }, { OutRunGauges(it) }, { OutRunPictures.load(it) }),
   BeyondGoodAndEvil(
     0x55530018, 0x3fb4f570, { BeyondGoodAndEvilReader() }, { BeyondGoodAndEvilGauges(it) }, { BeyondGoodAndEvilPictures.load(it) },
-  );
+  ),
+  // Its pictures are out of its memory.
+  SonsOfLiberty(0x4b4e0007, 0x3df6a137, { SonsOfLibertyReader() }, { SonsOfLibertyGauges() }, { emptyMap() });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
