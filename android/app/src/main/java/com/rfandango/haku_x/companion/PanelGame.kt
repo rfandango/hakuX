@@ -67,7 +67,8 @@ internal enum class PanelGame(
   ),
   DarkAlliance2(
     0x4950000a, 0x3fafface, { DarkAllianceReader(DarkAllianceReader.SECOND) }, { DarkAllianceGauges(second = true) }, { emptyMap() },
-  );
+  ),
+  Godfather(0x4541007d, 0x43e862e2, { GodfatherReader() }, { GodfatherGauges(it) }, { GodfatherPictures.load(it) });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

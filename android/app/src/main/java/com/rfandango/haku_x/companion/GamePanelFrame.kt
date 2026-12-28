@@ -41,6 +41,9 @@ internal enum class Field {
     Magic, MagicCap, Burden, BurdenCap, Level, Learning, Experience, ExperienceCap, ManaPotions, HealthPotions, Selected, Area, Quests,
     View, Uncovered,
 
+    // The Godfather
+    Healing,
+
     Points,
 }
 
@@ -62,7 +65,7 @@ internal class GamePanelFrame {
     /** The map that [Field.Mapped] is the sign of. */
     var floor: FloorMap.Shape? = null
 
-    /** The marks on the map that are always there, two numbers for each: its place and its icon. Never changed. */
+    /** The marks on the map that are always there, with as many numbers for each as the game's page takes: its place and what it looks like. Never changed. */
     var places: IntArray? = null
 
     /** The walls of the area that [Field.Scene] is the sign of, and the game's pictures once it has them. Neither is ever changed. */
