@@ -23,6 +23,10 @@ internal enum class Field {
     // Metal Gear Solid 2
     Weak, Breath, BreathCap, Others, Held, Equipped, Magazine, Radar, Height, RoomsShown, Doors, Phase, Alarm,
 
+    // Need for Speed. Shown has the bits of [RaceText], and Board is how many are in its table.
+    Shown, Board, BestLap, RedLine, Nitrous, Boost, SlowMotion, Route, Gate, Gates, Heat,
+    Chase, ChaseTime, Caught, Hidden, Backup, Police, Wrecked, Damaged, Cost, Bounty, Milestones,
+
     Points,
 }
 

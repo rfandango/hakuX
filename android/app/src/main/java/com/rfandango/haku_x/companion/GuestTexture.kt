@@ -14,6 +14,12 @@ internal fun interface GuestPicture {
     for (y in 0 until image.height) image.pixels.copyInto(pixels, y * image.width, (image.height - 1 - y) * image.width, (image.height - y) * image.width)
     RwImage(name, image.width, image.height, pixels)
   }
+
+  /** The same picture with nothing behind it shining through. */
+  fun opaque() = GuestPicture { name ->
+    val image = image(name)
+    RwImage(name, image.width, image.height, IntArray(image.pixels.size) { image.pixels[it] or (255 shl 24) })
+  }
 }
 
 /** One of the game's textures, copied out of its memory as the console's GPU has it. Never changed. */

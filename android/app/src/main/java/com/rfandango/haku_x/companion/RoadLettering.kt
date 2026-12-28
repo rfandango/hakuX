@@ -18,6 +18,10 @@ internal class RoadLettering(
     val sheet = Sheet(name, characters, columns, width, height, shaped = true, gap = gap, space = space, loose = loose)
 
     companion object {
+        /** What the pages write in the letters of a Need for Speed game, and what is there of its digits. */
+        const val CHARACTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;/+-%&'!?()$#"
+        const val DIGITS = "0123456789NR"
+
         /** How high the capitals of the device's font are, so that a text without the game's letters has the same size. */
         const val CAPITALS = .72f
     }
