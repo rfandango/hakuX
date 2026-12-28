@@ -44,6 +44,9 @@ internal enum class Field {
     // The Godfather
     Healing,
 
+    // Driv3r. The gauges of a mission are first and second.
+    DriverMeters, DriverFirst, DriverSecond,
+
     Points,
 }
 
