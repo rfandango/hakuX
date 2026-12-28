@@ -44,7 +44,8 @@ internal enum class PanelGame(
   BatmanBegins(0x45410389, 0x4282157d, { BatmanBeginsReader() }, { BatmanBeginsGauges() }, { emptyMap() }),
   SonicHeroes(0x5345002b, 0x3fc28e0d, { SonicHeroesReader() }, { SonicHeroesGauges() }, { SonicHeroesPictures.load(it) }),
   SinTzu(0x5553001c, 0x3f6163ea, { SinTzuReader() }, { SinTzuGauges() }, { emptyMap() }),
-  Underground(0x45410047, 0x3f89fab4, { UndergroundReader() }, { UndergroundGauges(it) }, { emptyMap() });
+  Underground(0x45410047, 0x3f89fab4, { UndergroundReader() }, { UndergroundGauges(it) }, { emptyMap() }),
+  Underground2(0x4541006f, 0x41724a79, { Underground2Reader() }, { NeedForSpeedGauges(wanted = false, it) }, { emptyMap() });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

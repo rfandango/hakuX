@@ -246,7 +246,7 @@ internal class UndergroundReader : GameReader {
     for (i in 0 until 20) {
       if (font == 0 || font == FONTS) break
       val name = m.pointer(font + 0x1c)
-      val picture = FONT_PICTURES.entries.firstOrNull { name != 0 && text(m, name, it.value.name) }
+      val picture = FONT_PICTURES.entries.firstOrNull { name != 0 && m.text(name, it.value.name) }
       if (picture != null) {
         val texture = m.pointer(font + 8).let { if (it == 0) 0 else m.pointer(it) }
         val table = m.pointer(font + 0xc)
@@ -257,7 +257,6 @@ internal class UndergroundReader : GameReader {
     return found.takeIf { it.size == FONT_PICTURES.size }
   }
 
-  private fun text(m: GuestMemory, at: Int, text: String) = text.indices.all { m.u8(at + it) == text[it].code } && m.u8(at + text.length) == 0
 
   internal companion object {
     const val PLAYER = 0x265b84 // of the pointer to the first one

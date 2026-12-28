@@ -47,6 +47,9 @@ internal class GuestMemory(private val source: PageSource) {
    */
   fun pointer(at: Int): Int = i32(at).takeIf { (it >= 0x10000 || it in WINDOW) && it and 3 == 0 } ?: 0
 
+  /** Whether there is this text at an address, and no more of it. */
+  fun text(at: Int, text: String) = text.indices.all { u8(at + it) == text[it].code } && u8(at + text.length) == 0
+
   private companion object {
     const val SHIFT = 12
     const val PAGE = 1 shl SHIFT

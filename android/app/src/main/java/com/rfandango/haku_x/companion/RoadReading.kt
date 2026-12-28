@@ -8,6 +8,7 @@ package com.rfandango.haku_x.companion
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What the readers of the Need for Speed games have in common. */
@@ -66,6 +67,30 @@ internal class MapSquare(private val west: Float, private val north: Float, priv
   fun pack(east: Float, toNorth: Float) = east(east) shl 16 or (north(toNorth) and 0xffff)
 
   private fun part(part: Float) = ((part.coerceIn(0f, 1f) - .5f) * RoadSign.MAP).roundToInt()
+}
+
+/**
+ * Where the course of a race is on the map, for [RoadCourse]. The map of a race has it in white, and nothing else that is as bright.
+ * As the numbers of a picture ([Pictures.numbers]): a row for the finish, which stands for a course that is whole, and one for a road,
+ * here from one corner of the course to the other. Without a course there is no second row.
+ */
+internal class RoadCoursePicture(private val map: GuestPicture) : GuestPicture {
+  override fun image(name: String): RwImage {
+    val image = map.image(name)
+    val white = image.pixels.indices.filter { i -> image.pixels[i].let { min(min(it and 255, it shr 8 and 255), it shr 16 and 255) } >= WHITE }
+    fun part(pixel: Int) = (pixel.toFloat() / image.width - .5f) * RoadSign.MAP
+    val across = white.map { it % image.width }
+    val down = white.map { it / image.width }
+    val finish = floatArrayOf(0f, 0f, 0f, 1f)
+    val road = if (white.isEmpty()) floatArrayOf()
+      else floatArrayOf(part(across.min()), -part(down.max() + 1), part(across.max() + 1), -part(down.min()))
+    val bits = (finish + road).map { it.toRawBits() }
+    return RwImage(name, 8, bits.size / 4, IntArray(bits.size * 2) { (255 shl 24) or if (it % 2 == 0) bits[it / 2] ushr 16 else bits[it / 2] and 0xffff })
+  }
+
+  private companion object {
+    const val WHITE = 240
+  }
 }
 
 /**
