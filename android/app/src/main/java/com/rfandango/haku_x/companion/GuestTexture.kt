@@ -3,9 +3,22 @@ package com.rfandango.haku_x.companion
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** A picture that is made of what was copied out of the game's memory. */
+internal fun interface GuestPicture {
+  fun image(name: String): RwImage
+
+  /** The same picture the other way up: some games keep theirs from the bottom row on. */
+  fun flipped() = GuestPicture { name ->
+    val image = image(name)
+    val pixels = IntArray(image.pixels.size)
+    for (y in 0 until image.height) image.pixels.copyInto(pixels, y * image.width, (image.height - 1 - y) * image.width, (image.height - y) * image.width)
+    RwImage(name, image.width, image.height, pixels)
+  }
+}
+
 /** One of the game's textures, copied out of its memory as the console's GPU has it. Never changed. */
-internal class GuestTexture(val width: Int, val height: Int, private val kind: Int, private val data: ByteBuffer) {
-  fun image(name: String): RwImage {
+internal class GuestTexture(val width: Int, val height: Int, private val kind: Int, private val data: ByteBuffer) : GuestPicture {
+  override fun image(name: String): RwImage {
     if (kind in COMPRESSED) return RwImage(name, width, height, RenderWare.dxt(data, 0, width, height, kind))
     val pixels = IntArray(width * height)
     for (y in 0 until height) for (x in 0 until width) {

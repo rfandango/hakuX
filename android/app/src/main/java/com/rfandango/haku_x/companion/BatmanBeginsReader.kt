@@ -72,7 +72,7 @@ internal class BatmanBeginsReader : GameReader {
 
   // ---- The game's pictures ----
 
-  override var textures: Map<String, GuestTexture>? = null
+  override var textures: Map<String, GuestPicture>? = null
     private set
 
   /** The display's own two packs, which stay in memory. Null until both are there. */

@@ -38,7 +38,7 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
   private var reader: GameReader? = null
   private var gauges: GameGauges? = null
   private var pictures = Pictures(emptyMap())
-  private var textures: Map<String, GuestTexture>? = null
+  private var textures: Map<String, GuestPicture>? = null
   private var frame = GamePanelFrame()
   private var next = GamePanelFrame()
   private var lastReading = 0L
