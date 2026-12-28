@@ -153,6 +153,15 @@ internal object RenderWare {
     return out.toByteArray()
   }
 
+  /** One packed block on its own, of which [size] bytes come. Or the block itself, when it isn't packed. */
+  fun block(data: ByteArray, size: Int): ByteArray {
+    if (size == data.size) return data
+    val out = Unpacked()
+    lzo(data, 0, out)
+    require(out.size() == size) { "${out.size()} bytes and not $size in a packed block" }
+    return out.toByteArray()
+  }
+
   private class Unpacked : ByteArrayOutputStream(16384) {
     /** Repeats [length] bytes from [distance] back. */
     fun again(distance: Int, length: Int) {

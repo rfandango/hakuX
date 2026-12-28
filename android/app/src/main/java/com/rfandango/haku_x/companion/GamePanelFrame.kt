@@ -16,6 +16,9 @@ internal enum class Field {
     Event, Laps, Room, Lap, Scene, TimeLeft, LapTime, Score, Orbs, Pilot, Rank, Cars, Aim, AimCount, Covered, Foe, Revs, DialEnd,
     Dial, Gear, Turbo, Miles,
 
+    // Beyond Good & Evil
+    Capacity, BagRows, Storey, Mapped, Words,
+
     Points,
 }
 
@@ -30,6 +33,12 @@ internal class GamePanelFrame {
 
     /** The line of the road that [Field.Scene] is the sign of, across and down in parts of its map: -1 is between two ways. Never changed. */
     var road: FloatArray? = null
+
+    /** The texts that [Field.Words] is the sign of. */
+    var lines: List<String> = emptyList()
+
+    /** The map that [Field.Mapped] is the sign of. */
+    var floor: FloorMap.Shape? = null
 
     /** The offset of one of the positions. */
     fun pointX(index: Int): Int = values[Field.Points.ordinal + index] shr 16

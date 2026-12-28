@@ -33,7 +33,10 @@ internal enum class PanelGame(
     0x545400a4, 0x42f24224, { CityReader(CityReader.SAN_ANDREAS) }, { CityGauges(CityName.SanAndreas, it) },
     { CityPictures.SAN_ANDREAS.load(it) },
   ),
-  OutRun2006(0x53450088, 0x43fe6493, { OutRunReader() }, { OutRunGauges(it) }, { OutRunPictures.load(it) });
+  OutRun2006(0x53450088, 0x43fe6493, { OutRunReader() }, { OutRunGauges(it) }, { OutRunPictures.load(it) }),
+  BeyondGoodAndEvil(
+    0x55530018, 0x3fb4f570, { BeyondGoodAndEvilReader() }, { BeyondGoodAndEvilGauges(it) }, { BeyondGoodAndEvilPictures.load(it) },
+  );
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
