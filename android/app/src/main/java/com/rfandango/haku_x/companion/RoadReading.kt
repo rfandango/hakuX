@@ -61,6 +61,8 @@ internal object Road {
 internal class MapSquare(private val west: Float, private val north: Float, private val size: Float) {
   val sane get() = abs(west) < 100000 && abs(north) < 100000 && size > 100 && size < 100000
 
+  fun has(east: Float, toNorth: Float) = east - west in 0f..size && north - toNorth in 0f..size
+
   /** Places beyond the map stay at its edge. */
   fun east(east: Float) = part((east - west) / size)
   fun north(toNorth: Float) = -part((north - toNorth) / size)
@@ -84,13 +86,20 @@ internal class RoadCoursePicture(private val map: GuestPicture) : GuestPicture {
     val finish = floatArrayOf(0f, 0f, 0f, 1f)
     val road = if (white.isEmpty()) floatArrayOf()
       else floatArrayOf(part(across.min()), -part(down.max() + 1), part(across.max() + 1), -part(down.min()))
-    val bits = (finish + road).map { it.toRawBits() }
-    return RwImage(name, 8, bits.size / 4, IntArray(bits.size * 2) { (255 shl 24) or if (it % 2 == 0) bits[it / 2] ushr 16 else bits[it / 2] and 0xffff })
+    return RoadNumbers(finish + road).image(name)
   }
 
   private companion object {
     const val WHITE = 240
   }
+}
+
+/** A picture that stands for numbers ([Pictures.numbers]), with four of them in a row. */
+internal class RoadNumbers(val numbers: FloatArray) : GuestPicture {
+  override fun image(name: String) = RwImage(
+    name, 8, numbers.size / 4,
+    IntArray(numbers.size * 2) { i -> numbers[i / 2].toRawBits().let { (255 shl 24) or if (i % 2 == 0) it ushr 16 else it and 0xffff } },
+  )
 }
 
 /**
@@ -106,7 +115,7 @@ internal class GuestFont(
 
   /** Copies a font out of the memory: its table and its texture as Direct3D has it. Null while either isn't there. */
   fun read(m: GuestMemory, table: Int, direct3d: Int): GuestPicture? {
-    if (m.i32(table) != TABLE) return null
+    if (m.i32(table) != TABLE && m.i32(table) != LATE_TABLE) return null
     val texture = GuestTexture.read(m, direct3d) ?: return null
     val places = HashMap<Int, Int>()
     for (i in 0 until m.u16(table + 10).coerceAtMost(500)) places.getOrPut(m.u16(table + LETTERS + i * 16)) { table + LETTERS + i * 16 }
@@ -136,6 +145,7 @@ internal class GuestFont(
 
   companion object {
     private const val TABLE = 0x58544e46
+    private const val LATE_TABLE = 0x46746e46
     private const val LETTERS = 0x80
 
     /** How much the four pixels around a place count at this part of the way from the second to the third: a smooth curve. */

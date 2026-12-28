@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Presentation
 import android.content.Context
 import android.content.res.Resources
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.display.DisplayManager
 import android.net.Uri
@@ -23,6 +24,9 @@ import android.view.WindowManager
 import com.rfandango.haku_x.R
 import com.rfandango.haku_x.data.AppPrefs
 import com.rfandango.haku_x.data.XboxDisc
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * The running game's companion on a second screen (an AYN Thor's lower one): its map, gauges and counters, read from its
@@ -39,6 +43,8 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
   private var gauges: GameGauges? = null
   private var pictures = Pictures(emptyMap())
   private var textures: Map<String, GuestPicture>? = null
+  private var scenes: ((XboxDisc, Int) -> Map<String, Bitmap>)? = null
+  private var scene = 0
   private var frame = GamePanelFrame()
   private var next = GamePanelFrame()
   private var lastReading = 0L
@@ -106,8 +112,9 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
     if (gauges.sample(frame, now)) changed = true
     reader.textures?.takeIf { it !== textures }?.let { found ->
       textures = found
-      makePictures(gauges) { found.mapValues { (name, texture) -> texture.image(name).bitmap() } }
+      makePictures(gauges, From.Memory) { fromMemory(gauges, found) }
     }
+    loadScene(gauges, frame[Field.Scene])
     if (window?.isShowing != true) open()
     if (changed) window?.view?.invalidate()
     return window != null
@@ -130,34 +137,68 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
     return true
   }
 
+  /** Where some of the page's pictures are from. Each kind is replaced as a whole. */
+  private enum class From { Disc, Scene, Memory }
+
+  /** Makes the pictures, one after the other: they take much memory. Its thread goes when there is nothing to do. */
+  private val worker = ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "CompanionPictures") }
+    .apply { allowCoreThreadTimeOut(true) }
+
+  // Of the worker only: the pictures in the page's colours, and those out of the memory by what they were made of.
+  private val made = HashMap<From, Map<String, Bitmap>>()
+  private var known = emptyMap<GuestPicture, Bitmap>()
+
   private fun loadPictures(game: PanelGame, gauges: GameGauges) {
-    val uri = disc() ?: return
-    makePictures(gauges) { XboxDisc.openOrThrow(activity.applicationContext, uri) { game.pictures(it) } }
+    makePictures(gauges, From.Disc) { fromDisc(gauges) { game.pictures(it) } }
+    scenes = game.scenes
   }
 
-  /** Makes the page's pictures of what [read] gives, on a thread of its own. */
-  private fun makePictures(gauges: GameGauges, read: () -> Map<String, android.graphics.Bitmap>?) {
-    Thread({
-      try {
-        val began = SystemClock.uptimeMillis()
-        val raw = read()?.takeIf { it.isNotEmpty() } ?: return@Thread
-        val ready = raw.mapValues { (name, image) ->
-          val pixels = IntArray(image.width * image.height)
-          image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-          gauges.recolour(name, pixels)
-          android.graphics.Bitmap.createBitmap(pixels, image.width, image.height, android.graphics.Bitmap.Config.ARGB_8888)
-        }
-        val made = Pictures(gauges.pictures(ready))
-        Log.i(TAG, "companion: ${raw.keys.sorted()} in ${SystemClock.uptimeMillis() - began} ms")
-        handler.post {
-          pictures = made
-          window?.view?.invalidate()
-        }
-      } catch (e: Throwable) {
-        // Out of memory included: the page draws plain shapes without its pictures.
-        Log.w(TAG, "companion: the game's pictures couldn't be read", e)
+  /** Sees to the pictures of the part of the world with this number, in a game that has some for each. */
+  private fun loadScene(gauges: GameGauges, number: Int) {
+    val scenes = scenes ?: return
+    // Without a place on a map the last one stays, for the next one is mostly the same.
+    if (number == 0 || number == scene) return
+    scene = number
+    makePictures(gauges, From.Scene) { emptyMap() }
+    makePictures(gauges, From.Scene) { fromDisc(gauges) { scenes(it, number) } }
+  }
+
+  private fun fromDisc(gauges: GameGauges, read: (XboxDisc) -> Map<String, Bitmap>): Map<String, Bitmap>? {
+    val uri = disc() ?: return null
+    return XboxDisc.openOrThrow(activity.applicationContext, uri, read)?.mapValues { (name, image) -> recoloured(gauges, name, image) }
+  }
+
+  private fun fromMemory(gauges: GameGauges, found: Map<String, GuestPicture>): Map<String, Bitmap> {
+    val ready = found.mapValues { (name, picture) -> known[picture] ?: recoloured(gauges, name, picture.image(name).bitmap()) }
+    known = found.entries.associate { (name, picture) -> picture to ready.getValue(name) }
+    return ready
+  }
+
+  private fun recoloured(gauges: GameGauges, name: String, image: Bitmap): Bitmap {
+    val pixels = IntArray(image.width * image.height)
+    image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+    gauges.recolour(name, pixels)
+    return Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
+  }
+
+  /** Replaces the page's pictures of one kind with what [read] gives. */
+  private fun makePictures(gauges: GameGauges, from: From, read: () -> Map<String, Bitmap>?) = worker.execute {
+    try {
+      val began = SystemClock.uptimeMillis()
+      val before = made.put(from, read() ?: return@execute).orEmpty()
+      val fresh = made.getValue(from)
+      if (fresh.isEmpty() && before.isEmpty()) return@execute
+      val all = Pictures(gauges.pictures(From.entries.fold(emptyMap()) { all, kind -> all + made[kind].orEmpty() }))
+      val names = fresh.filter { (name, image) -> before[name] !== image }.keys.sorted()
+      Log.i(TAG, "companion: $from $names in ${SystemClock.uptimeMillis() - began} ms")
+      handler.post {
+        pictures = all
+        window?.view?.invalidate()
       }
-    }, "CompanionPictures").start()
+    } catch (e: Throwable) {
+      // Out of memory included: the page draws plain shapes without its pictures.
+      Log.w(TAG, "companion: the game's pictures couldn't be read", e)
+    }
   }
 
   private fun open() {

@@ -25,7 +25,7 @@ internal enum class Field {
 
     // Need for Speed. Shown has the bits of [RaceText], and Board is how many are in its table.
     Shown, Board, BestLap, RedLine, Nitrous, Boost, SlowMotion, Route, Gate, Gates, Heat,
-    Chase, ChaseTime, Caught, Hidden, Backup, Police, Wrecked, Damaged, Cost, Bounty, Milestones,
+    Chase, ChaseTime, Caught, Hidden, Backup, Police, Wrecked, Damaged, Cost, Bounty, Milestones, Crew, Wingman,
 
     Points,
 }

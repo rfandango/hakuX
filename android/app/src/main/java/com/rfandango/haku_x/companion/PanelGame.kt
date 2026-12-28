@@ -21,6 +21,8 @@ internal enum class PanelGame(
   private val titleId: Int, private val built: Int, val reader: () -> GameReader, val gauges: (CompanionWords) -> GameGauges,
   /** The game's own pictures, read from its disc: slow, and nothing the page can't do without. */
   val pictures: (XboxDisc) -> Map<String, Bitmap>,
+  /** The same for the part of the world with the number that [Field.Scene] has, in a game with too many of them to have all. */
+  val scenes: ((XboxDisc, Int) -> Map<String, Bitmap>)? = null,
 ) {
   LibertyCity(
     0x5454000e, 0x3fcbd828, { CityReader(CityReader.LIBERTY_CITY) }, { CityGauges(CityName.LibertyCity, it) },
@@ -51,7 +53,8 @@ internal enum class PanelGame(
   ),
   MostWantedBlackEdition(
     0x4541007b, 0x435846cc, { MostWantedReader(MostWantedReader.BLACK_EDITION) }, { NeedForSpeedGauges(wanted = true, it) }, { emptyMap() },
-  );
+  ),
+  Carbon(0x4541009e, 0x4528e930, { CarbonReader() }, { CarbonGauges(it) }, { emptyMap() }, CarbonMap::load);
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
