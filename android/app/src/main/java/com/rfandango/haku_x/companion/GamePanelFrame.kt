@@ -37,6 +37,10 @@ internal enum class Field {
     Stamina, Progress, TrueCrimeGood, TrueCrimeBad, TrueCrimeSouth, TrueCrimeNorth, TrueCrimeSides, TrueCrimeStance,
     TrueCrimeLeft, TrueCrimeLeftClip, TrueCrimeLeftRoom,
 
+    // Baldur's Gate: Dark Alliance
+    Magic, MagicCap, Burden, BurdenCap, Level, Learning, Experience, ExperienceCap, ManaPotions, HealthPotions, Selected, Area, Quests,
+    View, Uncovered,
+
     Points,
 }
 

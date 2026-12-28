@@ -137,9 +137,9 @@ internal object FlatOutPictures {
   }
 
   /** The edge of something that is enlarged so many times, sharp again. */
-  private fun edge(covers: Float, larger: Int) = ((covers - .42f) * larger * 1.4f + .5f).coerceIn(0f, 1f)
+  fun edge(covers: Float, larger: Int) = ((covers - .42f) * larger * 1.4f + .5f).coerceIn(0f, 1f)
 
-  private fun pixel(red: Float, green: Float, blue: Float, covers: Float): Int {
+  fun pixel(red: Float, green: Float, blue: Float, covers: Float): Int {
     fun part(value: Float) = (value.coerceIn(0f, 1f) * 255).roundToInt()
     return part(covers) shl 24 or (part(red) shl 16) or (part(green) shl 8) or part(blue)
   }

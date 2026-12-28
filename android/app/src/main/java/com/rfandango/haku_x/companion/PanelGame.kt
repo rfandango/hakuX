@@ -61,7 +61,10 @@ internal enum class PanelGame(
     0x41560035, 0x4304d22b, { UltimateSpiderManReader() }, { UltimateSpiderManGauges(it) }, { UltimateSpiderManCity.load(it) },
   ),
   TrueCrime(0x41560045, 0x43560b6b, { TrueCrimeReader() }, { TrueCrimeGauges(it) }, { TrueCrimePictures.load(it) }),
-  FlatOut2(0x454d0020, 0x446dd191, { FlatOutReader() }, { FlatOutGauges(it) }, { emptyMap() });
+  FlatOut2(0x454d0020, 0x446dd191, { FlatOutReader() }, { FlatOutGauges(it) }, { emptyMap() }),
+  DarkAlliance(
+    0x564e0006, 0x3dd07136, { DarkAllianceReader(DarkAllianceReader.FIRST) }, { DarkAllianceGauges(second = false) }, { emptyMap() },
+  );
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
