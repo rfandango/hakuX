@@ -182,6 +182,7 @@
   <string name="companion_tap_zoom">TAP TO ZOOM</string>
   <string name="companion_hold_pin">HOLD TO PIN</string>
   <string name="companion_hold_clear">HOLD TO CLEAR</string>
+  <string name="companion_tap_units" formatted="false">TAP FOR %s</string>
   <string name="settings_scale">Resolution scale</string>
   <string name="settings_scale_value">%1$dx the game\'s resolution</string>
   <string name="settings_scale_native">1x (native)</string>

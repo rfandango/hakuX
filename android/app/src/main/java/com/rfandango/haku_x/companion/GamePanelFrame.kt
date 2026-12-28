@@ -7,6 +7,7 @@ package com.rfandango.haku_x.companion
 
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What a reading holds: single values, then a list in [Points], such as the markers of a radar. */
 internal enum class Field {
@@ -53,6 +54,12 @@ internal class GamePanelFrame {
 
     companion object {
         const val POINT_COUNT = 128
+
+        /** Two numbers in one of the list, as far as they fit. */
+        fun point(x: Float, y: Float): Int {
+            fun part(n: Float) = n.roundToInt().coerceIn(-32768, 32767)
+            return part(x) shl 16 or (part(y) and 0xffff)
+        }
     }
 }
 

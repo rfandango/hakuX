@@ -50,6 +50,7 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
     override val tapZoom = activity.getString(R.string.companion_tap_zoom)
     override val holdPin = activity.getString(R.string.companion_hold_pin)
     override val holdClear = activity.getString(R.string.companion_hold_clear)
+    override val tapUnits = activity.getString(R.string.companion_tap_units)
     override var miles = prefs.companionMiles ?: (Resources.getSystem().configuration.locales.get(0)?.country in MILES)
       private set
 

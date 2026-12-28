@@ -8,6 +8,7 @@ internal interface CompanionWords {
   val tapZoom: String
   val holdPin: String
   val holdClear: String
+  val tapUnits: String
   val miles: Boolean
   fun toggleMiles()
 }
@@ -38,7 +39,8 @@ internal enum class PanelGame(
     0x55530018, 0x3fb4f570, { BeyondGoodAndEvilReader() }, { BeyondGoodAndEvilGauges(it) }, { BeyondGoodAndEvilPictures.load(it) },
   ),
   // Its pictures are out of its memory.
-  SonsOfLiberty(0x4b4e0007, 0x3df6a137, { SonsOfLibertyReader() }, { SonsOfLibertyGauges() }, { emptyMap() });
+  SonsOfLiberty(0x4b4e0007, 0x3df6a137, { SonsOfLibertyReader() }, { SonsOfLibertyGauges() }, { emptyMap() }),
+  Burnout3(0x4541005b, 0x4110bbd1, { BurnoutReader() }, { BurnoutGauges(it) }, { BurnoutPictures.load(it) });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
