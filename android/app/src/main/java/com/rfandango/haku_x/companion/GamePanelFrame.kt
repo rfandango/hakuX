@@ -51,6 +51,9 @@ internal enum class Field {
     MidnightClubSpecial, MidnightClubKept, MidnightClubNext, MidnightClubUsed, MidnightClubPassed, MidnightClubPassedLater,
     MidnightClubTarget, LastLap,
 
+    // Marvel: Ultimate Alliance
+    Goals,
+
     Points,
 }
 

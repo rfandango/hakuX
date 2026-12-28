@@ -8,10 +8,8 @@ package com.rfandango.haku_x.companion
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** The part of the world on the picture of a city, by the game's own numbers for it. It counts to the south. */
 internal data class MidnightClubBorders(val west: Float, val east: Float, val north: Float, val south: Float) {
@@ -85,7 +83,7 @@ internal object MidnightClubPictures {
     val city = streamed(m, picture)?.flipped() ?: return null
     return GuestPicture { name ->
       val from = city.image(name)
-      smooth(name, from, CITY, CITY) { x, y, at ->
+      Smooth.picture(name, from, CITY, CITY) { x, y, at ->
         val east = borders.left + (x + .5f) / CITY * borders.size
         val south = borders.top + (y + .5f) / CITY * borders.size
         at[0] = (east - borders.west) / (borders.east - borders.west) * from.width - .5f
@@ -97,7 +95,7 @@ internal object MidnightClubPictures {
   /** A dial with its needles, four times as large. */
   fun dial(m: GuestMemory, picture: Int): GuestPicture? {
     val dial = painted(m, picture)?.flipped() ?: return null
-    return GuestPicture { name -> dial.image(name).let { larger(name, it, 4) } }
+    return GuestPicture { name -> dial.image(name).let { Smooth.larger(name, it, 4) } }
   }
 
   /** The signs of the small map for places, in a row of cells. The star is there twice: for the player's own club and for the others. */
@@ -107,7 +105,7 @@ internal object MidnightClubPictures {
       val row = IntArray(SIGN * SIGN * signs.size)
       for ((i, sign) in signs.withIndex()) {
         val image = sign.first.image(name)
-        val cell = larger(name, image, SIGN / image.width)
+        val cell = Smooth.larger(name, image, SIGN / image.width)
         for (p in 0 until SIGN * SIGN) {
           var pixel = cell.pixels[p] and (255 shl 24)
           for (c in 0 until 24 step 8) pixel = pixel or ((cell.pixels[p] shr c and 0xff) * (sign.second shr c and 0xff) / 255 shl c)
@@ -155,61 +153,6 @@ internal object MidnightClubPictures {
       )
     }
     return RwImage(name, across, down, sheet)
-  }
-
-  private fun larger(name: String, image: RwImage, k: Int) = smooth(name, image, image.width * k, image.height * k) { x, y, at ->
-    at[0] = (x + .5f) / k - .5f
-    at[1] = (y + .5f) / k - .5f
-  }
-
-  /** A picture out of another one: [place] says where in that each of its pixels is. */
-  private fun smooth(name: String, from: RwImage, width: Int, height: Int, place: (Int, Int, FloatArray) -> Unit): RwImage {
-    val pixels = IntArray(width * height)
-    val at = FloatArray(2)
-    for (y in 0 until height) for (x in 0 until width) {
-      place(x, y, at)
-      pixels[y * width + x] = between(from, at[0], at[1])
-    }
-    return RwImage(name, width, height, pixels)
-  }
-
-  private val byX = ThreadLocal.withInitial { FloatArray(4) }
-  private val byY = ThreadLocal.withInitial { FloatArray(4) }
-
-  private fun weights(t: Float, into: FloatArray) {
-    into[0] = ((2 - t) * t - 1) * t / 2
-    into[1] = ((3 * t - 5) * t * t + 2) / 2
-    into[2] = ((4 - 3 * t) * t + 1) * t / 2
-    into[3] = (t - 1) * t * t / 2
-  }
-
-  /** A place in a picture between its pixels, along smooth curves through them. Beyond its edges there is nothing. */
-  private fun between(from: RwImage, x: Float, y: Float): Int {
-    val x0 = floor(x).toInt()
-    val y0 = floor(y).toInt()
-    if (x0 < -2 || y0 < -2 || x0 > from.width || y0 > from.height) return 0
-    val acrossBy = byX.get()!!
-    val downBy = byY.get()!!
-    weights(x - x0, acrossBy)
-    weights(y - y0, downBy)
-    var alpha = 0f
-    var red = 0f
-    var green = 0f
-    var blue = 0f
-    for (j in 0..3) for (i in 0..3) {
-      val column = x0 - 1 + i
-      val row = y0 - 1 + j
-      if (column !in 0 until from.width || row !in 0 until from.height) continue
-      val pixel = from.pixels[row * from.width + column]
-      val part = acrossBy[i] * downBy[j] * (pixel ushr 24)
-      alpha += part
-      red += part * (pixel shr 16 and 0xff)
-      green += part * (pixel shr 8 and 0xff)
-      blue += part * (pixel and 0xff)
-    }
-    if (alpha < 1) return 0
-    fun colour(sum: Float) = (sum / alpha).roundToInt().coerceIn(0, 255)
-    return min(alpha.roundToInt(), 255) shl 24 or (colour(red) shl 16) or (colour(green) shl 8) or colour(blue)
   }
 
   private const val INDEXED = 0xb
