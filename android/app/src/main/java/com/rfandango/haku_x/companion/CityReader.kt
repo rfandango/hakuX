@@ -16,6 +16,9 @@ import kotlin.math.sqrt
 /** Fills in a frame of zeros from the title's memory. False while there is nothing to show, or when values don't hold together. */
 internal fun interface GameReader {
   fun read(m: GuestMemory, f: GamePanelFrame): Boolean
+
+  /** The game's pictures that are out of its memory, by the names the page has for them, once all are there. The same object from then on. */
+  val textures: Map<String, GuestTexture>? get() = null
 }
 
 /** One Grand Theft Auto's addresses. Offsets are from the player object except where noted. */

@@ -38,6 +38,7 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
   private var reader: GameReader? = null
   private var gauges: GameGauges? = null
   private var pictures = Pictures(emptyMap())
+  private var textures: Map<String, GuestTexture>? = null
   private var frame = GamePanelFrame()
   private var next = GamePanelFrame()
   private var lastReading = 0L
@@ -103,6 +104,10 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
     var changed = !next.values.contentEquals(frame.values)
     frame = next.also { next = frame }
     if (gauges.sample(frame, now)) changed = true
+    reader.textures?.takeIf { it !== textures }?.let { found ->
+      textures = found
+      makePictures(gauges) { found.mapValues { (name, texture) -> texture.image(name).bitmap() } }
+    }
     if (window?.isShowing != true) open()
     if (changed) window?.view?.invalidate()
     return window != null
@@ -127,10 +132,15 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
 
   private fun loadPictures(game: PanelGame, gauges: GameGauges) {
     val uri = disc() ?: return
+    makePictures(gauges) { XboxDisc.openOrThrow(activity.applicationContext, uri) { game.pictures(it) } }
+  }
+
+  /** Makes the page's pictures of what [read] gives, on a thread of its own. */
+  private fun makePictures(gauges: GameGauges, read: () -> Map<String, android.graphics.Bitmap>?) {
     Thread({
       try {
         val began = SystemClock.uptimeMillis()
-        val raw = XboxDisc.openOrThrow(activity.applicationContext, uri) { game.pictures(it) } ?: return@Thread
+        val raw = read()?.takeIf { it.isNotEmpty() } ?: return@Thread
         val ready = raw.mapValues { (name, image) ->
           val pixels = IntArray(image.width * image.height)
           image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
@@ -145,7 +155,7 @@ internal class CompanionPanel(private val activity: Activity, private val disc: 
         }
       } catch (e: Throwable) {
         // Out of memory included: the page draws plain shapes without its pictures.
-        Log.w(TAG, "companion: the disc's pictures couldn't be read", e)
+        Log.w(TAG, "companion: the game's pictures couldn't be read", e)
       }
     }, "CompanionPictures").start()
   }

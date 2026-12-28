@@ -52,6 +52,15 @@ internal class GamePanelFrame {
     fun pointX(index: Int): Int = values[Field.Points.ordinal + index] shr 16
     fun pointY(index: Int): Int = values[Field.Points.ordinal + index].toShort().toInt()
 
+    /** A text among the values: four letters in each, the first in the lowest byte. */
+    fun text(at: Int, size: Int): String = buildString {
+        for (i in 0 until size * 4) {
+            val letter = values[Field.Points.ordinal + at + i / 4] ushr i % 4 * 8 and 0xff
+            if (letter == 0) break
+            append(letter.toChar())
+        }
+    }
+
     companion object {
         const val POINT_COUNT = 128
 

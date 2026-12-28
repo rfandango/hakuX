@@ -68,7 +68,7 @@ internal object RenderWare {
   }
 
   /** Where the console's GPU keeps a pixel: the bits of both places take turns, while each has any. */
-  private fun swizzled(x: Int, y: Int, w: Int, h: Int): Int {
+  fun swizzled(x: Int, y: Int, w: Int, h: Int): Int {
     var out = 0
     var bit = 0
     var side = 1
