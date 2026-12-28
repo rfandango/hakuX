@@ -27,6 +27,9 @@ internal enum class Field {
     Shown, Board, BestLap, RedLine, Nitrous, Boost, SlowMotion, Route, Gate, Gates, Heat,
     Chase, ChaseTime, Caught, Hidden, Backup, Police, Wrecked, Damaged, Cost, Bounty, Milestones, Crew, Wingman,
 
+    // Spider-Man 2
+    Indoors, Charging,
+
     Points,
 }
 
