@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 ARMSX2 Contributors
+// SPDX-License-Identifier: GPL-3.0+
+//
+// From ARMSX2 (platforms/android/.../gamepanel, github.com/ARMSX2/ARMSX2, 2b4df4a), with only the values the Xbox games use.
+
+package com.rfandango.haku_x.companion
+
+import kotlin.math.hypot
+import kotlin.math.min
+
+/** What a reading holds: single values, then the markers of the radar in [Points]. */
+internal enum class Field {
+    Hour, Minute, Health, Armour, Money, Wanted, Clip, Reserve, East, North, Facing, Turned, Vehicle, Speed, Condition, Nearby,
+    Points,
+}
+
+/** One reading of the running game. */
+internal class GamePanelFrame {
+    val values = IntArray(Field.Points.ordinal + POINT_COUNT)
+
+    operator fun get(field: Field): Int = values[field.ordinal]
+    operator fun set(field: Field, value: Int) {
+        values[field.ordinal] = value
+    }
+
+    /** The offset of one of the positions. */
+    fun pointX(index: Int): Int = values[Field.Points.ordinal + index] shr 16
+    fun pointY(index: Int): Int = values[Field.Points.ordinal + index].toShort().toInt()
+
+    companion object {
+        const val POINT_COUNT = 64
+    }
+}
+
+/** What a marker without an icon looks like: in the order [Marker] has them. */
+internal enum class MarkerForm { Square, Above, Below }
+
+/** One of the [Field.Nearby] markers of a city's radar, which its reader keeps in place of the positions. */
+internal class Marker(v: GamePanelFrame, index: Int) {
+    private val look = v.values[Field.Points.ordinal + index * SIZE + 1]
+
+    /** Its place on the map, in decimetres. */
+    val east = v.pointX(index * SIZE)
+    val north = v.pointY(index * SIZE)
+    val color = look ushr 8 or (255 shl 24)
+
+    /** Whether it shows only while it is on the map. The others wait on the rim, in their direction. */
+    val near = look and NEAR != 0
+
+    val hasIcon = look and PLAIN == 0
+
+    /** The number of the game's icon. */
+    val icon get() = look and 0x3f
+
+    /** The size, in the game's own unit, and the form of a marker without an icon. */
+    val size get() = look shr 2 and 15
+    val form get() = MarkerForm.entries[look and 3]
+
+    companion object {
+        const val SIZE = 2
+        const val NEAR = 0x80
+        const val PLAIN = 0x40
+    }
+}
+
+/** A finger that went down at a place in a view. It is a tap or a hold until it moves more than the [slop]. */
+internal class Touch(private val downX: Float, private val downY: Float, private val slop: Int) {
+    private var still = true
+
+    /** Takes note of where the finger is now. Returns whether it has stayed in place so far. */
+    fun at(x: Float, y: Float): Boolean {
+        if (hypot(x - downX, y - downY) > slop) still = false
+        return still
+    }
+}
+
+/**
+ * Fits the drawing, laid out for [WIDTH] by [HEIGHT], into a view: one scale for both directions, centred. The rest of
+ * the view belongs to the background, so the visible area is given in the drawing's own units too.
+ */
+internal class GamePanelFit(viewWidth: Int, viewHeight: Int) {
+    val scale: Float = min(viewWidth / WIDTH, viewHeight / HEIGHT)
+    val offsetX: Float = (viewWidth - WIDTH * scale) / 2
+    val offsetY: Float = (viewHeight - HEIGHT * scale) / 2
+
+    val left: Float get() = x(0f)
+    val top: Float get() = y(0f)
+    val right: Float get() = WIDTH - left
+    val bottom: Float get() = HEIGHT - top
+
+    /** A position in the view, in the drawing's units. */
+    fun x(viewX: Float): Float = if (scale > 0) (viewX - offsetX) / scale else 0f
+    fun y(viewY: Float): Float = if (scale > 0) (viewY - offsetY) / scale else 0f
+
+    companion object {
+        const val WIDTH = 1280f
+        const val HEIGHT = 800f
+    }
+}

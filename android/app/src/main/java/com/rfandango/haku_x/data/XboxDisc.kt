@@ -28,7 +28,7 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
     val rootSize = vd.int.toLong() and MASK
     if (rootSize == 0L || rootSize > 256 * 1024) return@lazy null
     val dir = readAt(ch, partition + rootSector * SECTOR, rootSize.toInt()) ?: return@lazy null
-    findEntry(dir, "default.xbe")?.let { partition + it * SECTOR }
+    findEntry(dir, "default.xbe")?.let { partition + it.sector * SECTOR }
   }
 
   /** default.xbe's headers (base address 0x104, size 0x108) and where it starts. */
@@ -92,6 +92,24 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
       return out
     }
 
+  /** Where a file of the disc is in the image. */
+  class DiscFile(val start: Long, val size: Long)
+
+  /** A file by its path ("models/gta3.img", in any case), or null. */
+  fun file(path: String): DiscFile? {
+    val vd = readAt(ch, partition + VOLUME + MAGIC.length, 8) ?: return null
+    var at = Entry(vd.int.toLong() and MASK, vd.int.toLong() and MASK)
+    for (part in path.split('/')) {
+      if (at.size == 0L || at.size > 256 * 1024) return null
+      val dir = readAt(ch, partition + at.sector * SECTOR, at.size.toInt()) ?: return null
+      at = findEntry(dir, part) ?: return null
+    }
+    return DiscFile(partition + at.sector * SECTOR, at.size)
+  }
+
+  /** size bytes of the image from start on (a file's, DiscFile), or null. */
+  fun read(start: Long, size: Int): ByteArray? = if (size > MAX_READ) null else readAt(ch, start, size)?.array()
+
   /** The title image ($$XTIMAGE, else the save image $$XSIMAGE), or null. */
   fun titleImage(): Bitmap? =
     (section("\$\$XTIMAGE") ?: section("\$\$XSIMAGE"))?.let(XprImage::decode)
@@ -143,15 +161,19 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
 
     /** Opens the image at uri and runs use on it; null when it isn't an Xbox disc or can't be read. */
     fun <T> open(context: Context, uri: Uri, use: (XboxDisc) -> T): T? = try {
+      openOrThrow(context, uri, use)
+    } catch (_: Exception) {
+      null
+    }
+
+    /** The same, with what went wrong thrown; null when it isn't an Xbox disc. */
+    fun <T> openOrThrow(context: Context, uri: Uri, use: (XboxDisc) -> T): T? =
       context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
         FileInputStream(pfd.fileDescriptor).use { fis ->
           val ch = fis.channel
           partitionOf(ch)?.let { use(XboxDisc(ch, it)) }
         }
       }
-    } catch (_: Exception) {
-      null
-    }
 
     /** The game partition's offset in an image (null: not an Xbox disc). */
     fun partitionOf(ch: FileChannel): Long? = PARTITIONS.firstOrNull { isVolume(ch, it) }
@@ -174,12 +196,15 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
       return buf
     }
 
-    /** The start sector of a root-directory entry (an XDVDFS binary tree). */
-    private fun findEntry(dir: ByteBuffer, target: String): Long? {
+    /** A directory entry: where its file or directory starts, and its size in bytes. */
+    private class Entry(val sector: Long, val size: Long)
+
+    /** An entry of a directory by its name (an XDVDFS binary tree). */
+    private fun findEntry(dir: ByteBuffer, target: String): Entry? {
       val wanted = target.lowercase(Locale.ROOT)
       val capacity = dir.capacity()
 
-      fun search(offset: Int, depth: Int): Long? {
+      fun search(offset: Int, depth: Int): Entry? {
         if (depth > 64 || offset < 0 || offset + 14 > capacity) return null
         val left = dir.getShort(offset).toInt() and 0xFFFF
         val right = dir.getShort(offset + 2).toInt() and 0xFFFF
@@ -187,7 +212,7 @@ class XboxDisc private constructor(private val ch: FileChannel, private val part
         val nameLen = dir.get(offset + 13).toInt() and 0xFF
         if (offset + 14 + nameLen > capacity) return null
         val name = ByteArray(nameLen) { dir.get(offset + 14 + it) }
-        if (String(name, Charsets.US_ASCII).lowercase(Locale.ROOT) == wanted) return sector
+        if (String(name, Charsets.US_ASCII).lowercase(Locale.ROOT) == wanted) return Entry(sector, dir.getInt(offset + 8).toLong() and MASK)
         if (left != 0 && left != 0xFFFF) search(left * 4, depth + 1)?.let { return it }
         if (right != 0 && right != 0xFFFF) search(right * 4, depth + 1)?.let { return it }
         return null

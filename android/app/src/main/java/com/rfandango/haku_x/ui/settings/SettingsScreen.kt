@@ -81,6 +81,7 @@ fun SettingsScreen(
   var replacing by remember { mutableStateOf<Uri?>(null) }     /* the folder a pick replaces; null: adds */
   var removing by remember { mutableStateOf<Uri?>(null) }
   var uncapped by remember { mutableStateOf(prefs.uncapped) }
+  var companion by remember { mutableStateOf(prefs.companion) }
   var asyncShaders by remember { mutableStateOf(prefs.asyncShaders) }
   var prebuildShaders by remember { mutableStateOf(prefs.prebuildShaders) }
   var consoleTiming by remember { mutableStateOf(prefs.consoleTiming) }
@@ -190,6 +191,12 @@ fun SettingsScreen(
           stringResource(R.string.settings_applies_next_start),
         checked = uncapped,
         onChange = { uncapped = it; prefs.uncapped = it },
+      )
+      SwitchItem(
+        title = stringResource(R.string.settings_companion),
+        summary = stringResource(R.string.settings_companion_desc),
+        checked = companion,
+        onChange = { companion = it; prefs.companion = it },
       )
       ListItem(
         headlineContent = { Text(stringResource(R.string.settings_aspect)) },
