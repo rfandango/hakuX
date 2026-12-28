@@ -50,6 +50,16 @@ internal class GuestMemory(private val source: PageSource) {
   /** Whether there is this text at an address, and no more of it. */
   fun text(at: Int, text: String) = text.indices.all { u8(at + it) == text[it].code } && u8(at + text.length) == 0
 
+  /** The text at an address, of at most this many characters, or none when something else than plain letters is there. */
+  fun text(at: Int, most: Int): String = buildString {
+    for (i in 0 until most) {
+      val c = u8(at + i)
+      if (c == 0) break
+      if (c !in 0x20..0x7e) return ""
+      append(c.toChar())
+    }
+  }
+
   private companion object {
     const val SHIFT = 12
     const val PAGE = 1 shl SHIFT

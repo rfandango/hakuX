@@ -25,17 +25,6 @@ internal enum class AlertPhase { None, Alert, Evasion, Caution, Jammed }
  * source file. The radar decides in every frame what it shows, by the state of the game, the player's options and what he wears.
  */
 internal class SonsOfLibertyReader : GameReader {
-  private fun GuestMemory.text(at: Int, most: Int): String {
-    val text = StringBuilder()
-    for (i in 0 until most) {
-      val c = u8(at + i)
-      if (c == 0) break
-      if (c < 0x20 || c > 0x7e) return ""
-      text.append(c.toChar())
-    }
-    return text.toString()
-  }
-
   private fun GuestMemory.isTask(task: Int, name: String) = task != 0 && pointer(task + 0x28).let { it != 0 && text(it, 32) == name }
 
   /** The task of this name among those that show something, or 0 without one. */
