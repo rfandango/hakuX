@@ -78,7 +78,8 @@ internal enum class PanelGame(
     CrashTwinsanityPictures::load,
   ),
   ReturnOfTheKing(0x4541003e, 0x3f7374a7, { ReturnOfTheKingReader() }, { ReturnOfTheKingGauges() }, { emptyMap() }),
-  ShaolinMonks(0x4d570029, 0x430b9cde, { ShaolinMonksReader() }, { ShaolinMonksGauges() }, { emptyMap() });
+  ShaolinMonks(0x4d570029, 0x430b9cde, { ShaolinMonksReader() }, { ShaolinMonksGauges() }, { emptyMap() }),
+  Black(0x45410083, 0x43c2a843, { BlackReader() }, { BlackGauges() }, { emptyMap() });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */

@@ -57,6 +57,9 @@ internal enum class Field {
     // Mortal Kombat: Shaolin Monks
     Members, Secrets, SecretsCap,
 
+    // Black
+    Weapons, FirstAid, Grenades, PrimaryDone, SecondaryDone, SecondaryAll, SecondaryWanted,
+
     Points,
 }
 
