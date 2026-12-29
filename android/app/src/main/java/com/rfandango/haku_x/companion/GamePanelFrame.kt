@@ -66,6 +66,9 @@ internal enum class Field {
     // Battlefield 2: Modern Combat
     Played, Factor, Effort, Seats,
 
+    // Scarface: The World Is Yours
+    Bank, Drugs, Balls, CopHeat, GangHeat, Raging, Seen, Circles,
+
     Points,
 }
 

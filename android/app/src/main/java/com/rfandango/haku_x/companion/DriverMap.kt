@@ -9,10 +9,8 @@ import android.graphics.Bitmap
 import com.rfandango.haku_x.data.XboxDisc
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
 
 /** Driv3r's pictures: its title, letters and icons, and the maps of its cities, which the game draws from flat triangles. */
 internal object DriverMap {
@@ -191,19 +189,13 @@ internal object DriverMap {
   private const val GROUND = 1
   private const val NAMES = 2
 
-  /** Triangles in metres from the middle of the picture, six numbers for each, and their colours. */
-  private class Flats {
-    val places = ArrayList<FloatArray>()
-    val colours = ArrayList<Int>()
-  }
-
   /**
    * Gives the pictures of a city out of its file: its streets as "map", the land around it, the names of its districts, the marks on the
    * map, and as "signs" where the names and the places to save at go: see [DriverGauges.SIGN].
    */
   fun city(city: City, file: ByteArray, give: (RwImage) -> Unit) {
     val all = models(file) ?: return
-    val flats = Flats()
+    val flats = FlatMap(255 shl 24)
     val signs = ArrayList<FloatArray>()
     val colours = HashMap<Int, RwImage?>()
     var names = -1
@@ -214,8 +206,10 @@ internal object DriverMap {
           // The colours of the map are a picture with four by four pixels of each, and a triangle points at one.
           val from = colours.getOrPut(picture) { all.picture(picture, "") } ?: return@model
           fun pixel(n: Int) = ((c[n] + c[n + 4] + c[n + 8]) / 3).let { ((it - floor(it)) * 16).toInt() and 15 }
-          flats.colours += from.pixels[pixel(3) * 16 + pixel(2)] or (255 shl 24)
-          flats.places += FloatArray(6) { if (it % 2 == 0) c[it / 2 * 4] - city.x else c[it / 2 * 4 + 1] - city.z }
+          flats.add(
+            FloatArray(6) { if (it % 2 == 0) c[it / 2 * 4] - city.x else c[it / 2 * 4 + 1] - city.z },
+            from.pixels[pixel(3) * 16 + pixel(2)] or (255 shl 24),
+          )
           return@model
         }
         // Two triangles are one sign. Between them they have all of its corners, and so has each one alone.
@@ -235,7 +229,7 @@ internal object DriverMap {
         )
       }
     }
-    if (flats.places.isEmpty()) return
+    if (flats.isEmpty) return
     all.picture(names, "names")?.let { image ->
       for (sign in signs) if (sign[0] == 0f) fitRows(sign, image)
       give(image)
@@ -247,20 +241,8 @@ internal object DriverMap {
     signs.forEachIndexed { i, sign -> sign.copyInto(numbers, i * DriverGauges.SIGN) }
     if (signs.isNotEmpty()) give(RoadNumbers(numbers).image("signs"))
 
-    val land = IntArray(LAND * LAND)
-    draw(flats, -LAND / 2 * LAND_PIXEL, -LAND / 2 * LAND_PIXEL, LAND, LAND, LAND_PIXEL, land, 0, LAND)
-    give(RwImage("land", LAND, LAND, land))
-    val across = city.width * SQUARES
-    val map = IntArray(across * city.height * SQUARES)
-    for (square in 0 until SQUARES * SQUARES) {
-      val x = square % SQUARES
-      val y = square / SQUARES
-      draw(
-        flats, (x - SQUARES / 2) * city.width * PIXEL, (y - SQUARES / 2) * city.height * PIXEL, city.width, city.height, PIXEL, map,
-        y * city.height * across + x * city.width, across,
-      )
-    }
-    give(RwImage("map", across, map.size / across, map))
+    give(flats.picture("land", LAND, LAND, LAND_PIXEL))
+    give(flats.picture("map", city.width, city.height, PIXEL, SQUARES))
   }
 
   private const val NAMES_WIDTH = 256
@@ -278,57 +260,6 @@ internal object DriverMap {
     sign[4] = sign[4] * (bottom - top) / max(sign[8] - sign[6], 1f)
     sign[6] = top.toFloat()
     sign[8] = bottom.toFloat()
-  }
-
-  /** Draws a part of the map from its upper left corner on. It is drawn twice as large first, so that edges come out smooth. */
-  private fun draw(
-    flats: Flats, left: Float, top: Float, width: Int, height: Int, metres: Float, into: IntArray, start: Int, across: Int,
-  ) {
-    val wide = 2 * width
-    val high = 2 * height
-    val large = IntArray(wide * high) { 255 shl 24 }
-    val x = FloatArray(3)
-    val y = FloatArray(3)
-    for ((i, flat) in flats.places.withIndex()) {
-      for (c in 0..2) {
-        x[c] = (flat[c * 2] - left) * 2 / metres
-        y[c] = (flat[c * 2 + 1] - top) * 2 / metres
-      }
-      if (x.max() > 0 && x.min() < wide && y.max() > 0 && y.min() < high) fill(large, wide, high, x, y, flats.colours[i])
-    }
-    for (row in 0 until height) for (column in 0 until width) {
-      // The mean of four, two channels at a time.
-      val from = row * 2 * wide + column * 2
-      var even = 0
-      var odd = 0
-      for (at in intArrayOf(from, from + 1, from + wide, from + wide + 1)) {
-        even += large[at] and 0xff00ff
-        odd += large[at] shr 8 and 0xff
-      }
-      into[start + row * across + column] = 255 shl 24 or (even shr 2 and 0xff00ff) or (odd shr 2 shl 8)
-    }
-  }
-
-  /** Fills the pixels of a wide by high picture whose middles are inside a triangle. */
-  private fun fill(to: IntArray, wide: Int, high: Int, x: FloatArray, y: FloatArray, colour: Int) {
-    val first = ceil((y.min() - .5f).coerceIn(0f, high.toFloat())).toInt()
-    val last = floor((y.max() - .5f).coerceIn(-1f, high - 1f)).toInt()
-    for (row in first..last) {
-      var left = wide.toFloat()
-      var right = -1f
-      for (i in 0..2) {
-        val j = (i + 1) % 3
-        val from = y[i] - (row + .5f)
-        val until = y[j] - (row + .5f)
-        if (from < 0 == until < 0) continue
-        val at = x[i] + (x[j] - x[i]) * from / (from - until)
-        left = min(left, at)
-        right = max(right, at)
-      }
-      val start = ceil((left - .5f).coerceIn(0f, wide.toFloat())).toInt()
-      val end = floor((right - .5f).coerceIn(-1f, wide - 1f)).toInt()
-      if (start <= end) to.fill(colour, row * wide + start, row * wide + end + 1)
-    }
   }
 
   // ---- The letters ----

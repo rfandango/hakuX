@@ -81,7 +81,8 @@ internal enum class PanelGame(
   ShaolinMonks(0x4d570029, 0x430b9cde, { ShaolinMonksReader() }, { ShaolinMonksGauges() }, { emptyMap() }),
   Black(0x45410083, 0x43c2a843, { BlackReader() }, { BlackGauges() }, { emptyMap() }),
   CallOfDuty3(0x4156005d, 0x452e51c2, { CallOfDuty3Reader() }, { DutyGauges() }, { emptyMap() }),
-  ModernCombat(0x45410062, 0x4341613c, { ModernCombatReader() }, { CombatGauges(it) }, { emptyMap() });
+  ModernCombat(0x45410062, 0x4341613c, { ModernCombatReader() }, { CombatGauges(it) }, { emptyMap() }),
+  Scarface(0x5655003f, 0x44d2b126, { ScarfaceReader() }, { ScarfaceGauges(it) }, { ScarfacePictures.load(it) }, ScarfacePictures::load);
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
