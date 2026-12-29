@@ -54,6 +54,9 @@ internal enum class Field {
     // Marvel: Ultimate Alliance
     Goals,
 
+    // Mortal Kombat: Shaolin Monks
+    Members, Secrets, SecretsCap,
+
     Points,
 }
 
