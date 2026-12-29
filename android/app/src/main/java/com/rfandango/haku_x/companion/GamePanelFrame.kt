@@ -60,6 +60,9 @@ internal enum class Field {
     // Black
     Weapons, FirstAid, Grenades, PrimaryDone, SecondaryDone, SecondaryAll, SecondaryWanted,
 
+    // Call of Duty 3. The goals have two bits each in PrimaryDone, Radar is 2 with a map in place of the compass, and Pose is 0 on a seat.
+    Special, Kit, Pose,
+
     Points,
 }
 
