@@ -72,7 +72,11 @@ internal enum class PanelGame(
   Driver3(0x49470038, 0x40b1d04f, { DriverReader() }, { DriverGauges(it) }, { DriverMap.load(it) }, DriverMap::load),
   MidnightClub3(0x54540079, 0x4243929f, { MidnightClubReader(MidnightClubReader.DUB_EDITION) }, { MidnightClubGauges(it) }, { emptyMap() }),
   MidnightClub3Remix(0x54540079, 0x43695fc7, { MidnightClubReader(MidnightClubReader.REMIX) }, { MidnightClubGauges(it) }, { emptyMap() }),
-  UltimateAlliance(0x4156005c, 0x44dd1926, { AllianceReader() }, { AllianceGauges(it) }, { emptyMap() });
+  UltimateAlliance(0x4156005c, 0x44dd1926, { AllianceReader() }, { AllianceGauges(it) }, { emptyMap() }),
+  CrashTwinsanity(
+    0x56550036, 0x412fb696, { CrashTwinsanityReader() }, { CrashTwinsanityGauges() }, { CrashTwinsanityPictures.load(it) },
+    CrashTwinsanityPictures::load,
+  );
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
