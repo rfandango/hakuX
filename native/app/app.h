@@ -49,6 +49,11 @@ void nc_vk_driver_load(const char *spec);
  * system driver after a failed load: the kernel's default, 8). */
 int nc_vk_driver_kgsl_priority(void);
 
+struct NcCore;
+/* app_main.c — the core while a title runs (it lives as long as the
+ * process), else NULL (any thread). */
+const struct NcCore *nc_app_running_core(void);
+
 /* vsync.c — the panel's vsyncs to the emulated display's vblank clock. */
 void nc_vsync_start(void);
 

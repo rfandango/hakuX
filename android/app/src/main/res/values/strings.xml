@@ -177,6 +177,12 @@
   <string name="settings_export_logs_failed">Couldn\'t export the logs</string>
   <string name="settings_uncap">Uncapped frame rate</string>
   <string name="settings_uncap_desc">Present every frame at once instead of waiting for the display.</string>
+  <string name="settings_companion">Companion on the second screen</string>
+  <string name="settings_companion_desc">Show the game\'s map and gauges there, for the games that have one.</string>
+  <string name="companion_tap_zoom">TAP TO ZOOM</string>
+  <string name="companion_hold_pin">HOLD TO PIN</string>
+  <string name="companion_hold_clear">HOLD TO CLEAR</string>
+  <string name="companion_tap_units" formatted="false">TAP FOR %s</string>
   <string name="settings_scale">Resolution scale</string>
   <string name="settings_scale_value">%1$dx the game\'s resolution</string>
   <string name="settings_scale_native">1x (native)</string>

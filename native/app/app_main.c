@@ -48,6 +48,11 @@ static NcCore g_core;
 static int g_disc_fd = -1;
 static SDL_AtomicInt g_core_state; /* 0 booting, 1 running, -1 failed */
 
+const struct NcCore *nc_app_running_core(void)
+{
+    return SDL_GetAtomicInt(&g_core_state) == 1 ? &g_core : NULL;
+}
+
 /* The on-screen controller's state (NativeCoreActivity.nativeSetOverlayPad). */
 static pthread_mutex_t g_overlay_lock = PTHREAD_MUTEX_INITIALIZER;
 static NcPadState g_overlay;

@@ -37,6 +37,10 @@ above:
   General Public License, version 3 or later; its SGSR is Qualcomm's
   Snapdragon Game Super Resolution 1, BSD 3-Clause
   (licenses/snapdragon-gsr.license.txt).
+- The second-screen companions (android/app/src/main/java/com/rfandango/
+  haku_x/companion): their pages, and what they read of a game, are adapted
+  from ARMSX2's game panels (ARMSX2 Contributors), GNU General Public
+  License, version 3 or later.
 - The libraries the app bundles (FEX, SDL3, adrenotools, glslang, volk,
   Vulkan Memory Allocator, SPIRV-Reflect, nv2a_vsh_cpu, and FEX's own
   dependencies): their licenses are in licenses/.
