@@ -63,6 +63,9 @@ internal enum class Field {
     // Call of Duty 3. The goals have two bits each in PrimaryDone, Radar is 2 with a map in place of the compass, and Pose is 0 on a seat.
     Special, Kit, Pose,
 
+    // Battlefield 2: Modern Combat
+    Played, Factor, Effort, Seats,
+
     Points,
 }
 
