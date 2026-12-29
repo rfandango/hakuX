@@ -76,7 +76,8 @@ internal enum class PanelGame(
   CrashTwinsanity(
     0x56550036, 0x412fb696, { CrashTwinsanityReader() }, { CrashTwinsanityGauges() }, { CrashTwinsanityPictures.load(it) },
     CrashTwinsanityPictures::load,
-  );
+  ),
+  ReturnOfTheKing(0x4541003e, 0x3f7374a7, { ReturnOfTheKingReader() }, { ReturnOfTheKingGauges() }, { emptyMap() });
 
   companion object {
     /** The game with this identity (GuestBridge.nativeTitle), or null. */
